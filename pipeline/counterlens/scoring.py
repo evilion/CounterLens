@@ -1,4 +1,4 @@
-"""Combine Valve mechanics, curated guides and win-rate statistics into per-hero counter lists (PLAN 1.5)."""
+"""Combine Valve mechanics, curated guides and win-rate statistics into per-hero counter lists."""
 
 from __future__ import annotations
 

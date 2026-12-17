@@ -3,7 +3,7 @@
 Stand: 2026-12-10, Spiel-Build **6899** (`steam.inf`: ClientVersion=6899, SourceRevision 11312395, VersionDate Dec 06 2026).
 Legende: ✅ am Datenbestand bestätigt · ⚠ offen, muss im Spiel geprüft werden.
 
-## Umgebung (Abweichung vom PLAN)
+## Umgebung (Abweichung vom ursprünglichen Plan)
 
 - Deadlock läuft **unter Linux via Proton**: `~/.local/share/Steam/steamapps/common/Deadlock/`.
   → Tools werden als Python-Subcommands gebaut (`counterlens doctor|decompile|compile|pack|install|check`), nicht als PowerShell. *(Nutzerentscheidung 2026-12-10)*
@@ -17,7 +17,7 @@ Legende: ✅ am Datenbestand bestätigt · ⚠ offen, muss im Spiel geprüft wer
 ## 0.3 / 0.5 Host-Layout ✅ (Probe-Lauf 2026-12-10)
 
 QOL Lock überschreibt u. a. `citadel_hud_hero_shop`, `hud`, `citadel_hud_top_bar`, `citadel_hud_top_bar_player`, `hud_quickbuy`.
-**Der PLAN-Favorit `citadel_hud_hero_shop.xml` würde also mit QOL Lock kollidieren** (nur eine Kopie pro Pfad lädt).
+**Der ursprünglich geplante Favorit `citadel_hud_hero_shop.xml` würde also mit QOL Lock kollidieren** (nur eine Kopie pro Pfad lädt).
 
 **Gewählt: `panorama/layout/citadel_hud_top_bar_team.xml`** — ✅ im Spiel bestätigt: unser `.vxml_c` lädt, das Script läuft in beiden Instanzen, keine Fehler, QOL Lock bootet normal daneben.
 - Wird von QOL Lock **nicht** überschrieben; Datei ist winzig → einfacher Drift-Check.
@@ -90,7 +90,7 @@ Valve zeigt dort **nur Gegner** und pro Held jede betroffene Fähigkeit als eige
   - `#CitadelHudQuickbuy`: x = 0, y = 27; bei offenem Shop 1067×1360 Layout, Inhalt **633×1080**; geschlossen 640 breit, Inhalt 640×187.
 - **Freie Flächen bei offenem Shop:** links 0–586 px, aber Quick Buy belegt dort 633 px Breite × 1080 px Höhe → links bleiben unten nur ~330 px Höhe.
   **Rechts 2853–3440 = 587 px (≈ 440 CSS-px) × volle Höhe frei.** ✅ Screenshot bestätigt: rechts vom Shop nur dunkler Hintergrund (oben rechts FPS-Zähler, unten rechts Match-ID/Server-CPU – Leiste dort ~40 px Abstand halten).
-  → ~~Leiste auf Ultrawide rechts~~ überholt seit 2026-12-17: unter Quick Buy (siehe PLAN „Entscheidungen").
+  → ~~Leiste auf Ultrawide rechts~~ überholt seit 2026-12-17: unter Quick Buy.
 
 ## Sprache ✅
 

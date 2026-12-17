@@ -38,7 +38,7 @@ USER_AGENT = "counterlens/0.1 (+local build tool)"
 
 
 @dataclass(frozen=True)
-class Scoring:  # noqa: D101 - weights documented in PLAN.md 1.5
+class Scoring:
     shrink_k: float = 500.0          # lift_adj = lift * n / (n + k)
     min_matches: int = 200
     lift_threshold: float = 0.01     # 1 percentage point

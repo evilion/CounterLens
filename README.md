@@ -2,7 +2,7 @@
 
 Deadlock HUD mod: shows which shop items counter the current enemy team, why, and how many enemies each item counters. Display only — it never buys or clicks anything and never goes online in game.
 
-It adds a counter list under the shop's Quick Buy button, a Counters button next to it, and coloured frames with the enemy count on the shop's own item cards. See `PLAN.md` and `docs/findings.md`.
+It adds a counter list under the shop's Quick Buy button, a Counters button next to it, and coloured frames with the enemy count on the shop's own item cards. Technical notes (in German): `docs/findings.md`.
 
 ## Setup (Linux)
 
