@@ -1,0 +1,16 @@
+{"build": 1, "heroes": {
+  "hero_lash": {"id": 31, "name": {"en": "Lash", "de": "Lash"}, "icon": "file://{images}/heroes/lash_sm.psd",
+    "abilities": [{"key": "a_grapple", "slot": "ESlot_Signature_2", "name": {"en": "Grapple"}, "movement": true, "flying": false},
+                  {"key": "a_slam", "slot": "ESlot_Signature_1", "name": {"en": "Ground Strike"}, "movement": false, "flying": false}]},
+  "hero_hornet": {"id": 3, "name": {"en": "Vindicta"}, "icon": "v.psd",
+    "abilities": [{"key": "a_flight", "slot": "ESlot_Signature_2", "name": {"en": "Flight"}, "movement": true, "flying": true},
+                  {"key": "a_leap", "slot": "ESlot_Signature_3", "name": {"en": "Leap"}, "movement": true, "flying": false}]},
+  "hero_frank": {"id": 66, "name": {"en": "Victor"}, "icon": "f.psd", "abilities": []}},
+ "items": {
+  "upgrade_containment": {"id": 1813726886, "name": {"en": "Slowing Hex", "de": "Fluch der Langsamkeit"}, "tier": 2, "cost": 1600, "slot": "spirit", "icon": "hex.psd", "counters_movement": true, "counters_flying": false, "shop": true},
+  "upgrade_phantom_strike": {"id": 100, "name": {"en": "Phantom Strike"}, "tier": 4, "cost": 6400, "slot": "spirit", "icon": "ps.psd", "counters_movement": false, "counters_flying": true, "shop": true},
+  "upgrade_healbane": {"id": 200, "name": {"en": "Healbane"}, "tier": 2, "cost": 1600, "slot": "spirit", "icon": "hb.psd", "counters_movement": false, "counters_flying": false, "shop": true},
+  "upgrade_toxic": {"id": 201, "name": {"en": "Toxic Bullets"}, "tier": 3, "cost": 3200, "slot": "weapon", "icon": "tb.psd", "counters_movement": false, "counters_flying": false, "shop": true},
+  "upgrade_metal": {"id": 300, "name": {"en": "Metal Skin"}, "tier": 3, "cost": 3200, "slot": "vitality", "icon": "ms.psd", "counters_movement": false, "counters_flying": false, "shop": true},
+  "upgrade_refresher": {"id": 400, "name": {"en": "Refresher"}, "tier": 4, "cost": 6400, "slot": "spirit", "icon": "r.psd", "counters_movement": false, "counters_flying": false, "shop": true},
+  "upgrade_legend": {"id": 500, "name": {"en": "Legend"}, "tier": 5, "cost": 9999, "slot": "spirit", "icon": "l.psd", "counters_movement": true, "counters_flying": false, "shop": false}}}

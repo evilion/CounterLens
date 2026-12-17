@@ -1,0 +1,8 @@
+github.com/cravvnn/modlock v0.1.12-0.20261023223013-9ab96b15a58e h1:c/midiCTOBFLceuOOqx84mjnO+xnqudV4DW1wwLlwhQ=
+github.com/cravvnn/modlock v0.1.12-0.20261023223013-9ab96b15a58e/go.mod h1:UwdGhiFfBPkicZ/WMt60qEuxURGjdWPZQg7UyYUR9bU=
+github.com/klauspost/compress v1.20.2-0.20261004115517-d189b4c2eb01 h1:bZ8JmPnyboS9Zek9INWCTgfcoC6SkSw1t8O38HxE8GY=
+github.com/klauspost/compress v1.20.2-0.20261004115517-d189b4c2eb01/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
+github.com/pierrec/lz4/v4 v4.1.33 h1:GjG1TJ1V4IzKP8L96muuuDNpTwd7D+l2ccXrjAbe014=
+github.com/pierrec/lz4/v4 v4.1.33/go.mod h1:7SE9MC2STkNtL4PIwGhjmyVwvILaGI9/COYQNBhKM/c=
+github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=
+github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=

@@ -1,0 +1,151 @@
+// Runs counterlens.js + the generated data against a minimal fake Panorama. `node --test mod/tests/`
+const test = require("node:test"), assert = require("node:assert"), fs = require("node:fs"), vm = require("node:vm"), path = require("node:path");
+const dir = path.join(__dirname, "../panorama/scripts");
+
+class P {
+    constructor(type, parent, id) { Object.assign(this, { type, id: id || "", kids: [], cls: new Set(), style: {}, visible: true, ev: {}, parent, ok: true }); if (parent) parent.kids.push(this); }
+    GetParent() { return this.parent || null; }
+    GetChildCount() { return this.kids.length; }
+    GetChild(i) { return this.kids[i]; }
+    BHasClass(c) { return this.cls.has(c); }
+    IsValid() { return this.ok; }
+    FindChildTraverse(id) { for (const k of this.kids) { if (k.id === id) return k; const r = k.FindChildTraverse(id); if (r) return r; } return null; }
+    BAscendantHasClass(c) { for (let p = this; p; p = p.parent) if (p.cls.has(c)) return true; return false; }
+    FindChildrenWithClassTraverse(c) { return this.kids.flatMap(k => [...(k.cls.has(c) ? [k] : []), ...k.FindChildrenWithClassTraverse(c)]); }
+    SetAttributeString(k, v) { this.attr = { ...this.attr, [k]: v }; }
+    GetAttributeString(k, d) { return this.attr?.[k] ?? d; }
+    FindChild(id) { return this.kids.find(k => k.id === id) || null; }
+    RemoveAndDeleteChildren() { this.kids = []; }
+    DeleteAsync() { this.ok = false; this.parent.kids = this.parent.kids.filter(k => k !== this); }
+    SetImage(s) { assert.match(s, /^s2r:\/\/panorama\/images\/.*_(psd|png)\.vtex$/); this.img = s; }
+    SetPanelEvent(n, f) { this.ev[n] = f; }
+    texts() { return [this.text, ...this.kids.flatMap(k => k.texts())].filter(Boolean); }
+}
+
+function setup({ friendly, enemy, localIn = "TeamFriendly", lang = "english", toggleArgs = 1 }) {
+    const hud = new P("Panel", null, "CitadelHudRoot"), shop = new P("Panel", hud, "CitadelHudHeroShop"), qb = new P("Panel", hud, "CitadelHudQuickbuy");
+    shop.cls.add("gShopOpen");
+    new P("Panel", new P("Panel", qb, "SummaryContainer"), "QuickbuyShopSummary");
+    // hud_playerintents uses the same ids as the top bar and comes first in the tree.
+    const intents = new P("Panel", hud, "HudPlayerIntents");
+    for (const id of ["TeamFriendly", "TeamEnemy"]) new P("Panel", new P("Panel", intents, id), "PlayersContainer");
+    const bar = new P("Panel", hud, "TeamsContainer"), teams = {};
+    for (const [id, ids] of [["TeamFriendly", friendly], ["TeamEnemy", enemy]]) {
+        teams[id] = new P("Panel", bar, id);
+        const c = new P("Panel", teams[id], "PlayersContainer");
+        ids.forEach((h, i) => { const card = new P("Panel", c, "c" + i); if (id === localIn && i === 0) card.cls.add("LocalPlayer"); new P("Panel", card, "HeroBadge").heroid = h; });
+    }
+    let next; const timers = []; const msgs = [], events = [];
+    const $ = { Msg: m => msgs.push(m), GetContextPanel: () => teams.TeamEnemy, Schedule: (t, f) => { if (f.name === "clLoop") next = f; else timers.push(f); }, Language: () => lang, Localize: t => t, CreatePanel: (t, p, id) => new P(t, p, id), DispatchEvent: (...a) => { events.push(a); if (a[0] === "CitadelQuickbuyToggleShopQueue" && a.length === toggleArgs) qb.cls.delete("gQuickbuyShopShowQueue"); } };
+    const ctx = vm.createContext({ $ });
+    for (const f of ["counterlens_data.js", "counterlens.js"]) vm.runInContext(fs.readFileSync(path.join(dir, f), "utf8"), ctx);
+    const tick = () => { const f = next; next = null; f(); };
+    tick();
+    return { timers, button: () => qb.FindChildTraverse("CounterlensButton"), hud, shop, qb, teams, msgs, events, tick, ctx, root: () => qb.FindChildTraverse("CounterlensRoot") };
+}
+const ids = ctx => Object.fromEntries(Object.entries(ctx.CL_DATA.heroIds).map(([i, k]) => [k, Number(i)]));
+const all = ids(setup({ friendly: [0], enemy: [0] }).ctx);
+const six = ["hero_lash", "hero_viper", "hero_kelvin", "hero_yamato", "hero_haze", "hero_inferno"].map(h => all[h]);
+const noErrors = s => assert.deepEqual(s.msgs.filter(m => /error/.test(m)), []);
+
+test("lists items grouped by reason, then by price", () => {
+    const s = setup({ friendly: [all.hero_ratking], enemy: six }); noErrors(s);
+    s.root().FindChildTraverse("CounterlensSort").ev.onactivate(); s.timers.forEach(f => f());
+    const list = s.root().FindChildTraverse("CounterlensList"), rows = list.kids;
+    assert.ok(rows.length > 9); assert.equal(list.style.height, "427px"); assert.equal(list.hittest, true);
+    assert.ok(s.root().texts().includes(`Counter items (${rows.length})`));
+    const info = rows.map(r => { const [, sub, n] = r.texts(), [price, why] = sub.split(" · "); return { why, price: Number(price.replace(",", "")), n: Number(n.slice(1)) }; });
+    const order = [...new Set(info.map(i => i.why))];
+    assert.equal(info.filter((x, i) => i && x.why !== info[i - 1].why).length, order.length - 1, "each reason is one block");
+    info.forEach((x, i) => { if (i && x.why === info[i - 1].why) assert.ok(x.price >= info[i - 1].price); });
+    assert.deepEqual(order, [...order].sort());
+    rows[0].ev.onmouseover(); assert.equal(s.events.at(-1)[0], "UIShowTextTooltip"); assert.ok(!/undefined/.test(s.events.at(-1)[2]));
+});
+test("enemy is the team without the local player", () => {
+    const s = setup({ friendly: [all.hero_lash], enemy: [all.hero_haze], localIn: "TeamEnemy" }); noErrors(s);
+    assert.match(s.root().kids[0].kids.at(-1).img, /lash/);
+});
+test("hideout: no heroes yet, then they load", () => {
+    const s = setup({ friendly: [all.hero_ratking], enemy: [0] }); noErrors(s);
+    assert.ok(s.root().texts().includes("Waiting for enemy heroes"));
+    s.teams.TeamEnemy.FindChildTraverse("HeroBadge").heroid = all.hero_lash; for (let i = 0; i < 10; i++) s.tick();
+    assert.ok(s.root().texts().includes("Slowing Hex"));
+});
+test("hidden while the Quick Buy list is open or the shop is closed", () => {
+    const s = setup({ friendly: [1], enemy: six });
+    s.qb.cls.add("gQuickbuyShopShowQueue"); s.tick(); assert.equal(s.root().visible, false);
+    s.qb.cls.clear(); s.tick(); assert.equal(s.root().visible, true);
+    s.shop.visible = false; s.tick(); assert.equal(s.root().visible, false); noErrors(s);
+});
+test("German names have no grammar markers, other languages fall back", () => {
+    for (const lang of ["german", "french"]) { const s = setup({ friendly: [1], enemy: six, lang }); noErrors(s); assert.ok(!s.root().texts().some(t => /#|undefined/.test(t))); }
+});
+test("button next to Quick Buy toggles the list and shows the item count", () => {
+    const s = setup({ friendly: [1], enemy: six }); const b = s.button();
+    assert.equal(b.parent.id, "SummaryContainer"); assert.match(b.texts()[1], /^\d\d items$/);
+    b.ev.onactivate(); assert.equal(s.root().visible, false); s.tick(); assert.equal(s.root().visible, false);
+    b.ev.onactivate(); assert.equal(s.root().visible, true);
+    s.shop.visible = false; s.tick(); assert.equal(b.visible, false); noErrors(s);
+});
+test("button switches from the Quick Buy list to the counters", () => {
+    for (const toggleArgs of [1, 2]) {
+        const s = setup({ friendly: [1], enemy: six, toggleArgs });
+        s.qb.cls.add("gQuickbuyShopShowQueue"); s.tick(); assert.equal(s.root().visible, false);
+        s.button().ev.onactivate(); assert.equal(s.root().visible, true, "shown at once"); s.timers.forEach(f => f()); s.tick();
+        assert.equal(s.root().visible, true); noErrors(s);
+        assert.equal(s.events.filter(e => e[0] === "CitadelQuickbuyToggleShopQueue").length, toggleArgs);
+    }
+});
+test("only harmless UI events are ever dispatched", () => {
+    const src = fs.readFileSync(path.join(dir, "counterlens.js"), "utf8");
+    const names = new Set([...src.matchAll(/DispatchEvent\("(\w+)"/g)].map(m => m[1]));
+    assert.deepEqual([...names].sort(), ["CitadelQuickbuyToggleShopQueue", "UIHideTextTooltip", "UIShowTextTooltip"]);
+});
+test("sort toggle switches between reason/price and strongest, and back", () => {
+    for (const lang of ["english", "german"]) {
+        const s = setup({ friendly: [1], enemy: six, lang });
+        const names = () => s.root().FindChildTraverse("CounterlensList").kids.map(r => r.texts()[0]);
+        const click = () => { s.root().FindChildTraverse("CounterlensSort").ev.onactivate(); s.timers.splice(0).forEach(f => f()); };
+        const before = names();
+        const counts = s.root().FindChildTraverse("CounterlensList").kids.map(r => Number(r.texts().at(-1).slice(1)));
+        assert.deepEqual(counts, [...counts].sort((a, b) => b - a), "strongest is the default");
+        click(); assert.notDeepEqual(names(), before); assert.deepEqual(names().sort(), [...before].sort());
+        for (let i = 0; i < 12; i++) s.tick();
+        assert.match(s.root().FindChildTraverse("CounterlensSort").texts()[0], /A–Z/);
+        click(); assert.deepEqual(names(), before); noErrors(s);
+    }
+});
+const addCard = (s, name, ...cls) => {   // same nesting as citadel_shop_mod_view.xml
+    const card = new P("CitadelShopMod", s.shop, ""); ["mod_view", ...cls].forEach(c => card.cls.add(c));
+    const area = new P("Panel", new P("Panel", card, "background"), ""), label = new P("Label", area, ""); label.cls.add("modName"); label.text = name;
+    return { card, label, bg: card.kids[0], mark: () => card.FindChild("CounterlensMark") };
+};
+const ticks = (s, n = 10) => { for (let i = 0; i < n; i++) s.tick(); };
+test("shop cards get the same colour and count as the list", () => {
+    const s = setup({ friendly: [1], enemy: six });
+    const a = addCard(s, "Slowing Hex", "canAffordMod"), other = addCard(s, "Monster Rounds", "canAffordMod"); ticks(s);
+    const row = s.root().FindChildTraverse("CounterlensList").kids.find(r => r.texts()[0] === "Slowing Hex");
+    assert.equal(a.mark().texts()[0], row.texts().at(-1)); assert.equal(a.mark().style.border.split(" ")[2], row.style.border.split(" ")[2]);
+    assert.equal(a.card.style.boxShadow, row.style.boxShadow); assert.equal(a.mark().hittest, false); assert.equal(other.mark(), null); noErrors(s);
+});
+test("unaffordable counter cards keep the tint on their content only", () => {
+    const s = setup({ friendly: [1], enemy: six }); const c = addCard(s, "Slowing Hex"); ticks(s);
+    assert.equal(c.card.style.washColor, "none"); assert.equal(c.bg.style.washColor, "#e70023ba"); assert.match(c.card.style.backgroundColor, /^#[0-9a-f]{6}$/);
+    c.card.cls.add("canAffordMod"); ticks(s);
+    for (const st of [c.card.style.backgroundColor, c.card.style.washColor, c.card.style.opacity, c.bg.style.washColor, c.bg.style.opacity]) assert.equal(st, null);
+});
+test("highlights follow reused cards and the Counters button, but survive Quick Buy", () => {
+    const s = setup({ friendly: [1], enemy: six }); const c = addCard(s, "Slowing Hex"); ticks(s);
+    s.qb.cls.add("gQuickbuyShopShowQueue"); ticks(s); assert.equal(c.mark().visible, true); s.qb.cls.clear(); ticks(s);
+    c.label.text = "Monster Rounds"; ticks(s); assert.equal(c.mark().visible, false); assert.equal(c.card.style.washColor, null); assert.equal(c.card.style.boxShadow, null);
+    c.label.text = "Slowing Hex"; ticks(s); assert.equal(c.mark().visible, true);
+    s.button().ev.onactivate(); assert.equal(c.mark().visible, false); noErrors(s);
+});
+test("a failure while highlighting never stops the list", () => {
+    const s = setup({ friendly: [1], enemy: six }); s.shop.FindChildrenWithClassTraverse = () => { throw new Error("boom"); };
+    ticks(s, 40); assert.equal(s.msgs.filter(m => /boom/.test(m)).length, 1); assert.equal(s.root().visible, true);
+});
+test("German cards are matched by their German name", () => {
+    const s = setup({ friendly: [1], enemy: six, lang: "german" });
+    const c = addCard(s, s.ctx.CL_DATA.items.upgrade_containment.name.de); ticks(s); assert.ok(c.mark().visible);
+});

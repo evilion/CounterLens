@@ -1,0 +1,2 @@
+{"labels": {"anti_heal": {"en": "Anti-heal", "de": "Anti-Heilung"}, "gun_defense": {"en": "Bullet defense", "de": "Kugelschutz"}},
+ "items": {"Healbane": ["anti_heal"], "Toxic Bullets": ["anti_heal"], "Metal Skin": ["gun_defense"]}}

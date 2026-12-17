@@ -1,0 +1,18 @@
+pipeline/cache/
+dist/
+reference/
+*.vpk
+*_c
+!mod/compiled/**
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+bin/
+docs/probe-log-*.txt
+*.egg-info/
+
+# Third-party counter lists: local only unless their authors agree. The generated data contains them.
+/pipeline/data/guides/
+/pipeline/data/aliases.json
+/mod/panorama/scripts/counterlens_data.js

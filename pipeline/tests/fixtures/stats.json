@@ -1,0 +1,5 @@
+{"params": {"fixture": true},
+ "baseline": [{"item_id": 200, "wins": 500, "matches": 1000}, {"item_id": 201, "wins": 500, "matches": 1000},
+              {"item_id": 300, "wins": 500, "matches": 1000}, {"item_id": 400, "wins": 500, "matches": 1000}],
+ "enemy": [{"bucket": 66, "item_id": 200, "wins": 600, "matches": 1000}, {"bucket": 66, "item_id": 201, "wins": 500, "matches": 1000},
+           {"bucket": 66, "item_id": 300, "wins": 400, "matches": 1000}, {"bucket": 66, "item_id": 400, "wins": 900, "matches": 1000}]}

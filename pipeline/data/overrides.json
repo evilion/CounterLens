@@ -1,0 +1,4 @@
+{
+ "_comment": "Manual corrections, applied last. ops: add | remove | reweight | relabel. Every entry needs a 'comment'. See counterlens/overrides.py.",
+ "overrides": []
+}
