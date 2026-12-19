@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import config, generate, guides, mechanics, overrides, scoring, stats, vdata_extract
+from . import config, generate, guides, mechanics, overrides, rules, scoring, stats, vdata_extract
 
 
 @dataclass
@@ -26,7 +26,7 @@ def load_gamedata(build: int, gp: config.GamePaths | None, cache: Path, s2v: Pat
     path = cache / "gamedata.json"
     if path.is_file():
         data = json.loads(path.read_text(encoding="utf-8"))
-        if data.get("build") == build:
+        if data.get("build") == build and data.get("schema") == vdata_extract.SCHEMA:
             return data
     if gp is None or s2v is None:
         raise FileNotFoundError(f"{path} missing and no game install/Source2Viewer to extract it")
@@ -45,6 +45,7 @@ def run(
     stats_data: dict[str, Any] | None,
     s: config.Scoring = config.SCORING,
     generated: str | None = None,
+    debug_items: bool = False,
 ) -> UpdateResult:
     warnings: list[str] = []
     g = guides.load_guides(data_dir / "guides", data_dir / "aliases.json", gamedata)
@@ -67,7 +68,8 @@ def run(
         if not any(lifts.values()):
             warnings.append("stats: no usable rows (ids or thresholds?)")
 
-    counters = scoring.combine(gamedata, valve, g.entries, lifts, categories, s)
+    counters = scoring.combine(gamedata, valve, g.entries, lifts, categories, s,
+                               rules.pair(gamedata, categories) if s.w_rules else [])
     warnings += overrides.apply(counters, overrides.load(data_dir / "overrides.json"), gamedata)
 
     meta = {
@@ -77,6 +79,8 @@ def run(
             "stats": (stats_data or {}).get("params"),
         }
     }
+    if debug_items:
+        meta["debugItems"] = True   # the mod logs the enemies' item slots
     size = generate.write(out, gamedata, counters, meta, generated)
     n = sum(1 for items in counters.values() for c in items.values() if c.w >= generate.MIN_W)
     bare = sorted(h["name"]["en"] for k, h in gamedata["heroes"].items()

@@ -1,0 +1,55 @@
+from counterlens import effects, rules, vdata_extract
+
+
+def _ability(props, **kw):
+    return {"m_mapAbilityProperties": {k: {"m_strValue": v} if not isinstance(v, dict) else v for k, v in props.items()}, **kw}
+
+
+def _threats(ability, hero=None, **entry):
+    return effects.hero_threats(hero or {}, {"a": ability}, [{"key": "a", **entry}])
+
+
+def test_heal_counts_but_heal_reduction_does_not():
+    assert _threats(_ability({"HealAmount": "40"}))["heal"].value == 0.5
+    assert _threats(_ability({"HealAmpReceivePenaltyPercent": "-35", "StunDurationSelf": "2"}))["heal"].value == 0
+    assert _threats(_ability({"StunDurationSelf": "2"}))["cc"].value == 0
+
+
+def test_upgrade_only_effects_count_less_and_scaling_is_ignored():
+    up = {"m_vecAbilityUpgrades": [{"m_vecPropertyUpgrades": [{"m_strPropertyName": "HealAmount", "m_strBonus": "40"}]}]}
+    assert _threats(_ability({"HealAmount": "0"}, **up))["heal"].value == 0.3
+    up["m_vecAbilityUpgrades"][0]["m_vecPropertyUpgrades"][0]["m_eUpgradeType"] = "EAddToScale"
+    assert _threats(_ability({"HealAmount": "0"}, **up))["heal"].value == 0
+
+
+def test_stun_from_text_keyword_names_the_ability():
+    t = _threats(_ability({}), keywords=["Stun"])["cc"]
+    assert t.value == 0.3 and t.abilities == ["a"]
+
+
+def test_gun_damage_is_read_from_either_weapon_layout():
+    info = {"m_flBulletDamage": 10, "m_iBullets": 1, "m_flCycleTime": 0.1}
+    for w in ({"m_WeaponInfo": info}, {"m_mapWeaponInfos": {"primary": info}}):
+        t = effects.hero_threats({"m_mapBoundAbilities": {"ESlot_Weapon_Primary": "w"}}, {"w": w}, [])
+        assert t["gun"].value == 0.4
+
+
+def test_keywords():
+    tokens = {"a_desc": "{g:citadel_inline_attribute:'Stun'} x", "ab_desc": "{g:citadel_inline_attribute:'Slow'}"}
+    assert vdata_extract._keywords(["a"], tokens) == {"a": ["Stun"]}
+
+
+def test_second_item_of_a_kind_scores_less():
+    g = {"heroes": {"h": {"threats": {"heal": [1.0, ["a"]]}}},
+         "items": {k: {"name": {"en": k}, "cost": c} for k, c in (("X", 1600), ("Y", 3200))}}
+    out = rules.pair(g, {"items": {"X": ["heal_cut"], "Y": ["heal_cut"], "Gone": ["heal_cut"]}})
+    assert [(r.item, r.score, r.abilities) for r in out] == [("X", 1.0, ["a"]), ("Y", 0.8, ["a"])]
+
+
+def test_every_role_has_an_answer():
+    import json
+
+    from counterlens import config
+    cats = json.loads((config.DATA_DIR / "categories.json").read_text(encoding="utf-8"))
+    assert {r for rs in cats["items"].values() for r in rs} <= set(rules.ROLE_ANSWERS) & set(cats["labels"])
+    assert {t for w in rules.ROLE_ANSWERS.values() for t in w} <= set(effects.THREATS)

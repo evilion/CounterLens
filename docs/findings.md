@@ -152,3 +152,16 @@ Valve zeigt dort **nur Gegner** und pro Held jede betroffene Fähigkeit als eige
 - ×2 ist pink (`#ff5fc4`, Nutzerentscheidung 2026-12-17): Blau war von Valves hellblauem Quick-Buy-Rahmen kaum zu unterscheiden. Zusätzlich ×N oben auf der Karte.
 - ✅ Im Spiel bestätigt (Screenshots 2026-12-17, 3440×1440, Tab „Alle Items“): Farben und ×N stimmen mit der Liste überein; Counters aus → Karten wieder original. Liste, Knopf und Position passen auch bei 3440×1440.
 - ✅ Nicht leistbare Karten: Rahmenfarbe bleibt echt (Screenshots 2026-12-17). `box-shadow` füllt auch das Innere und schien durch den halbtransparenten Inhalt, Namen waren kaum lesbar → deckender Kartenhintergrund `#7d7264` (Mittelwert Shop-Hintergrund). Vom Nutzer im Spiel bestätigt (2026-12-17).
+
+## Regeln aus den Spieldateien (2026-12-17)
+
+- ✅ `abilities.vdata` reicht für Wirkungsprofile: Eigenschaften wie `StunDuration`, `HealAmount`, `SlowPercent`, `CombatBarrier`, Schaden über `m_bIsAbilityDamageProperty`/CSS `tech_damage`, Upgrades in `m_vecAbilityUpgrades`. Nicht nach „STUN“ im ganzen Eintrag suchen: 173 von 176 Fähigkeiten erwähnen es nur als eigene Unterbrechung.
+- ✅ Fähigkeitstexte enthalten Schlüsselwörter (`{g:citadel_inline_attribute:'Stun'}`), nützlich, wenn keine Dauer angegeben ist (z. B. Singularity).
+- `effects.py` (Bedrohungen je Held) + `rules.py` (Item-Rolle × Bedrohung). Standardmäßig aus (`w_rules = 0`). Gewichte **nicht** an die Guides anpassen, das wäre indirektes Kopieren. Messung: `counterlens compare`.
+- ⚠ Ergebnis noch nicht klar besser als dieselben 10 Items für jeden Helden. Die Winrate-Statistik bestätigt weder Regeln noch Guides.
+- ⚠ Gegner-Items: Top-Bar-Karten haben `#PlayerModsContainer` → `CitadelModIcon #ModIconN` mit `#ItemHidden` („?“). Ob das Item per Script lesbar ist, klärt `counterlens update --debug-items` (Log-Zeilen `ITEMTEST`). Als „?“ gezeigte Items nie auswerten.
+
+## Tastaturfokus im Shop (2026-12-17)
+
+- ✅ Der Shop schließt über `oncancel="CitadelExitUpgradeShop();"` auf `CitadelHudHeroShop`, also nur, solange er den Tastaturfokus hat. Unsere Panels hängen unter `#CitadelHudQuickbuy` (neben dem Shop); ein Klick darauf nahm ihm den Fokus → Shop ließ sich nicht mehr schließen.
+- Korrektur: `SetDisableFocusOnMouseDown(true)` auf allen eigenen Panels, dazu `clKeepShopFocus()` als Absicherung. ✅ Ingame bestätigt (2026-12-19).

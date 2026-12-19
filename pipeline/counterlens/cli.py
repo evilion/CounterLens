@@ -205,7 +205,7 @@ def cmd_update(args: argparse.Namespace) -> int:
             stats_data = _cached_stats(cache)
             _warn(f"deadlock-api not available ({type(exc).__name__}), using "
                   + ("the last downloaded statistics" if stats_data else "no statistics"))
-    res = pipeline.run(gamedata, config.DATA_DIR, pipeline.default_out(), stats_data)
+    res = pipeline.run(gamedata, config.DATA_DIR, pipeline.default_out(), stats_data, debug_items=args.debug_items)
     for w in res.warnings:
         _warn(w)
     if res.without_counters:
@@ -231,6 +231,53 @@ def cmd_update(args: argparse.Namespace) -> int:
     return 0 if done else 2
 
 
+def cmd_compare(args: argparse.Namespace) -> int:
+    """Report only: how the rules do against the local guides, with baselines."""
+    import dataclasses
+
+    from . import compare, guides, mechanics, pipeline
+
+    root, s2v = config.find_deadlock_root(), config.find_source2viewer()
+    gp = config.GamePaths(root) if root else None
+    build = local_build(gp.steam_inf) if gp else _built_build()
+    cache, data = config.CACHE_DIR / str(build), config.DATA_DIR
+    g = pipeline.load_gamedata(build, gp, cache, s2v)
+    s = dataclasses.replace(config.SCORING, w_rules=1.0)
+    cats = json.loads((data / "categories.json").read_text(encoding="utf-8"))
+    lists = compare.rule_lists(g, cats, mechanics.valve_counters(g), s)
+    by = compare.by_guide(guides.load_guides(data / "guides", data / "aliases.json", g).entries)
+    n_items = sum(1 for i in g["items"].values() if i.get("shop", True) and i["name"]["en"] in cats["items"])
+
+    def name(key: str) -> str:
+        return g["items"][key]["name"]["en"]
+
+    out = [f"# Rules compared with the local guides, build {build}", "",
+           "Share of a guide's items that are among the first 5 / 10 suggestions.", "",
+           "| Guide | Rules, first 5 | Rules, first 10 | Same 10 for every hero | 10 random role items |", "|---|---|---|---|---|"]
+    for src, wanted in sorted(by.items()):
+        same = compare.found(compare.same_for_all(lists, 10), wanted, 10)
+        out.append(f"| {src} | {compare.found(lists, wanted, 5):.0%} | {compare.found(lists, wanted, 10):.0%} | {same:.0%} | {10 / n_items:.0%} |")
+    stats_data = _cached_stats(cache)
+    if stats_data:
+        lifts = compare.all_lifts(g, stats_data, s)
+        rows = {"Rules, first 10": compare.mean_lift(lists, lifts, 10)}
+        rows |= {k: compare.mean_lift({h: sorted(v) for h, v in w.items()}, lifts, 99) for k, w in sorted(by.items())}
+        out += ["", "Average win-rate change against that hero (percentage points): "
+                + ", ".join(f"{k} {v:+.2f}" for k, v in rows.items())]
+    out += ["", "Items marked * are also in a guide.", ""]
+    for h, items in lists.items():
+        listed = set().union(*(w.get(h, set()) for w in by.values()))
+        top = items[:10]
+        out += [f"## {g['heroes'][h]['name']['en']}", "",
+                "- Rules: " + ", ".join(name(i) + ("*" if i in listed else "") for i in top),
+                "- Only in a guide: " + (", ".join(sorted(name(i) for i in listed - set(top))) or "nothing"), ""]
+    path = config.CACHE_DIR / "compare.md"   # not in the repository: contains guide contents
+    path.write_text("\n".join(out), encoding="utf-8")
+    print("\n".join(out[:out.index("Items marked * are also in a guide.")]))
+    print(f"full list per hero: {path}")
+    return 0
+
+
 def _cached_stats(cache: Path) -> dict | None:
     """Statistics of this build, else the newest older ones (better than none)."""
     files = [cache / "stats.json", *sorted(config.CACHE_DIR.glob("*/stats.json"), key=lambda p: p.stat().st_mtime, reverse=True)]
@@ -254,6 +301,9 @@ def main(argv: list[str] | None = None) -> int:
     u.add_argument("--no-install", action="store_true", help="build only")
     u.add_argument("--offline", action="store_true", help="no download; use the last statistics")
     u.set_defaults(fn=cmd_update)
+    u.add_argument("--debug-items", action="store_true", help="test build: log what the enemies' item slots reveal")
+    c = sub.add_parser("compare", help="compare the rules (effects.py, rules.py) with the local guides and statistics")
+    c.set_defaults(fn=cmd_compare)
     x = sub.add_parser("data", help="only regenerate counterlens_data.js")
     x.add_argument("--offline", action="store_true", help="no API calls; use cached stats if present")
     x.add_argument("--no-stats", action="store_true", help="ignore statistics entirely")

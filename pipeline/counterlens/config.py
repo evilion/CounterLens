@@ -47,6 +47,7 @@ class Scoring:
     w_valve: float = 1.0
     w_valve_per_extra_ability: float = 0.25
     w_stats_max: float = 0.5
+    w_rules: float = 0.0             # effects.py/rules.py; 0 = off until checked in game (then about 1.0)
     min_days: int = 7                # stats window: from build date, but at least this many days
     max_days: int = 30
     min_average_badge: int | None = None

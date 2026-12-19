@@ -19,6 +19,10 @@ class P {
     DeleteAsync() { this.ok = false; this.parent.kids = this.parent.kids.filter(k => k !== this); }
     SetImage(s) { assert.match(s, /^s2r:\/\/panorama\/images\/.*_(psd|png)\.vtex$/); this.img = s; }
     SetPanelEvent(n, f) { this.ev[n] = f; }
+    SetDisableFocusOnMouseDown(v) { this.keepsFocus = v; }
+    SetFocus() { P.focus = this; }
+    BHasKeyFocus() { return P.focus === this; }
+    BHasDescendantKeyFocus() { for (let p = P.focus?.parent; p; p = p.parent) if (p === this) return true; return false; }
     texts() { return [this.text, ...this.kids.flatMap(k => k.texts())].filter(Boolean); }
 }
 
@@ -148,4 +152,34 @@ test("a failure while highlighting never stops the list", () => {
 test("German cards are matched by their German name", () => {
     const s = setup({ friendly: [1], enemy: six, lang: "german" });
     const c = addCard(s, s.ctx.CL_DATA.items.upgrade_containment.name.de); ticks(s); assert.ok(c.mark().visible);
+});
+
+test("item test: logs filled slots once, never reveals hidden ones, stays off by default", () => {
+    const s = setup({ friendly: [1], enemy: six }); s.ctx.CL_DATA.meta.debugItems = false;
+    const card = s.teams.TeamEnemy.kids[0].kids[0];
+    const row = new P("Panel", new P("Panel", new P("Panel", new P("Panel", card, "PlayerModsContainer"), "mod_universal"), "ModIconsContainer"));
+    const slot = (id, hidden, visible) => { const i = new P("CitadelModIcon", row, id); i.visible = visible; i.itemname = "secret_" + id; new P("Panel", i, "ItemHidden").visible = hidden; new P("Image", i, "ModIconImage").src = "img_" + id; };
+    slot("a", false, true); slot("b", true, true); slot("c", false, false);
+    s.ctx.clProbeLoop(); s.ctx.clProbeLoop();
+    const log = s.msgs.filter(m => /ITEMTEST/.test(m)).join("\n");
+    assert.match(log, /2 filled slots/); assert.match(log, /itemname=secret_a/); assert.match(log, /src=img_a/);
+    assert.match(log, / b on-screen HIDDEN/); assert.ok(!/secret_b|img_b|secret_c/.test(log)); assert.equal(log.match(/filled slots/g).length, 1); noErrors(s);
+});
+test("item test: a failure stops only the test", () => {
+    const s = setup({ friendly: [1], enemy: six }); s.teams.TeamEnemy.parent.FindChild = () => { throw new Error("x"); };
+    s.ctx.clProbeLoop(); assert.ok(s.msgs.some(m => /ITEMTEST stopped/.test(m)));
+});
+
+test("clicking our panels never takes the key focus from the shop", () => {
+    const s = setup({ friendly: [1], enemy: six }), list = () => s.root().FindChildTraverse("CounterlensList");
+    const walk = p => [p, ...p.kids.flatMap(walk)];
+    for (const p of [...walk(s.root()), ...walk(s.button())]) assert.equal(p.keepsFocus, true, p.type + " " + p.id);
+    s.shop.SetFocus(); s.tick();
+    for (const click of [() => list().kids[0], () => s.button(), () => s.root().FindChildTraverse("CounterlensSort")]) {
+        P.focus = null; s.tick(); click().ev.onactivate(); assert.equal(P.focus, s.shop);
+    }
+    const search = new P("TextEntry", s.shop, "SearchTextEntry"); search.SetFocus(); s.tick();
+    list().kids[0].ev.onactivate(); assert.equal(P.focus, search, "typing in the shop search goes on");
+    P.focus = null; s.shop.cls.delete("gShopOpen"); s.tick(); list().kids[0].ev.onactivate(); assert.equal(P.focus, null, "shop closed");
+    noErrors(s);
 });

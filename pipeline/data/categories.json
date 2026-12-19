@@ -1,6 +1,7 @@
 {
  "_comment": "Counter role per item (used as the reason label, and to decide which items statistics may add). Written for this project from the in-game item descriptions, build 6913.",
  "labels": {
+  "burst_safety": {"en": "Absorbs spirit bursts", "de": "Fängt Spirit-Burst ab"},
   "escape": {"en": "Escape", "de": "Flucht"},
   "heal_cut": {"en": "Cuts healing", "de": "Senkt Heilung"},
   "move_lock": {"en": "Blocks movement abilities", "de": "Blockiert Bewegungsfähigkeiten"},
@@ -53,10 +54,10 @@
   "Fleetfoot": ["slow_safety"],
   "Counterspell": ["ability_block"],
   "Ethereal Shift": ["ability_block"],
-  "Spirit Shielding": ["spirit_safety"],
+  "Spirit Shielding": ["burst_safety"],
   "Spirit Resilience": ["spirit_safety"],
-  "Spellbreaker": ["spirit_safety"],
-  "Witchmail": ["spirit_safety"],
+  "Spellbreaker": ["burst_safety"],
+  "Witchmail": ["burst_safety"],
   "Weapon Shielding": ["bullet_safety"],
   "Bullet Resilience": ["bullet_safety"],
   "Metal Skin": ["bullet_safety"],

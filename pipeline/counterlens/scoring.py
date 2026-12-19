@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from .config import Scoring
 from .guides import GuideEntry
 from .mechanics import REASONS, ValveEntry
+from .rules import RuleEntry
 from .stats import ItemWR
 
-SOURCES = ("valve", "guide", "stats")
+SOURCES = ("valve", "rules", "guide", "stats")
 
 
 @dataclass
@@ -72,6 +74,7 @@ def combine(
     lifts: dict[str, dict[str, tuple[float, int]]],
     categories: dict[str, Any],
     s: Scoring,
+    rule_entries: Sequence[RuleEntry] = (),
 ) -> dict[str, dict[str, Counter]]:
     """hero -> item -> Counter."""
     out: dict[str, dict[str, Counter]] = {h: {} for h in gamedata["heroes"]}
@@ -85,6 +88,13 @@ def combine(
         c.add("valve", s.w_valve * (1 + s.w_valve_per_extra_ability * (n - 1)))
         c.why = dict(REASONS[v.kind])
         c.abilities = sorted(set(c.abilities) | set(v.abilities))
+
+    for r in rule_entries:
+        c = get(r.hero, r.item)
+        c.add("rules", s.w_rules * r.score)
+        if not c.why:
+            c.why = dict(categories["labels"][r.role])
+            c.abilities = list(r.abilities)
 
     guide_w: dict[tuple[str, str], float] = {}
     for g in guide_entries:

@@ -7,6 +7,7 @@ scripts/generic_data.vdata, plus the loose localization files. See docs/findings
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,7 @@ SLOTS = {"EItemSlotType_WeaponMod": "weapon", "EItemSlotType_Tech": "spirit", "E
 LANGS = ("english", "german")
 LANG_CODES = {"english": "en", "german": "de"}
 MAX_SHOP_TIER = 4  # tier 5 = price 9999 placeholder, not in the regular shop
+SCHEMA = 2  # raise when gamedata.json gets new fields, so cached files are rebuilt
 VDATA_FILES = ("scripts/abilities.vdata", "scripts/heroes.vdata", "scripts/generic_data.vdata")
 
 
@@ -92,6 +94,21 @@ def _names(key: str, langs: dict[str, dict[str, str]]) -> dict[str, str]:
     return {LANG_CODES.get(lang, lang): tok[key] for lang, tok in langs.items() if key in tok}
 
 
+_KEYWORD = re.compile(r"citadel_inline_attribute:'(\w+)'")
+
+
+def _keywords(keys: list[str], tokens: dict[str, str]) -> dict[str, list[str]]:
+    """Ability key -> effect keywords Valve marks in its texts, e.g. Stun or SpiritDamage."""
+    out: dict[str, set[str]] = {k: set() for k in keys}
+    for token, text in tokens.items():
+        if "citadel_inline_attribute" not in text:
+            continue
+        for k in keys:
+            if token.startswith(k + "_"):
+                out[k].update(_KEYWORD.findall(text))
+    return {k: sorted(v) for k, v in out.items()}
+
+
 def _tier(v: Any) -> int | None:
     if isinstance(v, str) and v.startswith("EModTier_"):
         try:
@@ -123,6 +140,8 @@ def build_gamedata(
             "flying": "CITADEL_ABILITY_BEHAVIOR_FLYING" in bits,
         }
 
+    from .effects import hero_threats
+
     heroes: dict[str, Any] = {}
     for key, h in sorted(heroes_all.items()):
         if not key.startswith("hero_") or truthy(h.get("m_bDisabled")):
@@ -135,11 +154,15 @@ def build_gamedata(
             for slot, ab in sorted(bound.items())
             if isinstance(ab, str) and slot.startswith("ESlot_Signature_")
         ]
+        words = _keywords([a["key"] for a in abil], langs.get("english", {}))
+        for a in abil:
+            a["keywords"] = words[a["key"]]
         heroes[key] = {
             "id": int(h.get("m_HeroID", 0)),
             "name": _names(key, langs),
             "icon": h.get("m_strIconImageSmall", ""),
             "abilities": abil,
+            "threats": {t: [x.value, x.abilities] for t, x in hero_threats(h, abilities, abil).items() if x.value},
         }
 
     items: dict[str, Any] = {}
@@ -165,7 +188,7 @@ def build_gamedata(
             "shop": tier <= MAX_SHOP_TIER,
         }
 
-    return {"build": build, "heroes": heroes, "items": items}
+    return {"build": build, "schema": SCHEMA, "heroes": heroes, "items": items}
 
 
 def decompile_vdata(s2v: Path, pak01: Path, out_dir: Path) -> None:

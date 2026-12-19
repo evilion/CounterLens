@@ -30,7 +30,7 @@ var CL_TEXT = {
 };
 
 var CL_STATE = { root: null, button: null, sig: null, open: true, sort: "strongest", errors: 0,
-    shop: null, quickbuy: null, shopOpen: false, switching: false, ticks: 0,
+    shop: null, quickbuy: null, shopOpen: false, shopFocus: false, switching: false, ticks: 0,
     counts: {}, highlightFailed: false };
 
 function clMsg(msg) { $.Msg("[CL] " + msg); }
@@ -110,9 +110,18 @@ function clRank(enemies, sort) {
     });
 }
 
+function clHasFocus(p) { return p.BHasKeyFocus() || p.BHasDescendantKeyFocus(); }
+
+// Safeguard after a click on our panels: give the focus back if the shop had it and lost it.
+function clKeepShopFocus() {
+    var shop = CL_STATE.shop;
+    if (clAlive(shop) && CL_STATE.shopOpen && CL_STATE.shopFocus && !clHasFocus(shop)) shop.SetFocus();
+}
+
 function clMake(type, parent, style, id) {
     var p = $.CreatePanel(type, parent, id || "");
     p.hittest = false;
+    p.SetDisableFocusOnMouseDown(true);   // the shop only closes (Esc, shop key) while it keeps the key focus
     for (var k in style) p.style[k] = style[k];
     return p;
 }
@@ -166,6 +175,7 @@ function clRenderRow(parent, row) {
     p.hittestchildren = false;
     p.SetPanelEvent("onmouseover", function () { $.DispatchEvent("UIShowTextTooltip", p, clTooltip(row)); });
     p.SetPanelEvent("onmouseout", function () { $.DispatchEvent("UIHideTextTooltip"); });
+    p.SetPanelEvent("onactivate", clKeepShopFocus);
 }
 
 function clQueueOpen(quickbuy) {
@@ -207,6 +217,7 @@ function clEnsureButton(quickbuy) {
             CL_STATE.open = !CL_STATE.open;
         }
         clSafeUpdate();
+        clKeepShopFocus();
         clHighlight(CL_STATE.shop, CL_STATE.open);
     });
     CL_STATE.button = b;
@@ -234,7 +245,7 @@ function clSortToggle(parent, text, onToggle) {
     clLabel(b, text, { color: "#ffefd7", fontSize: "13px", verticalAlign: "center" });
     b.SetPanelEvent("onmouseover", function () { b.style.brightness = "1.4"; });
     b.SetPanelEvent("onmouseout", function () { b.style.brightness = "1"; });
-    b.SetPanelEvent("onactivate", function () { $.Schedule(0, onToggle); });   // not while its own click is handled
+    b.SetPanelEvent("onactivate", function () { clKeepShopFocus(); $.Schedule(0, onToggle); });   // not while its own click is handled
 }
 
 function clRender(root, enemies) {
@@ -366,6 +377,8 @@ function clUpdate() {
     var shopOpen = shop.visible && shop.BHasClass("gShopOpen");
     var justOpened = shopOpen && !CL_STATE.shopOpen;
     CL_STATE.shopOpen = shopOpen;
+    if (justOpened) CL_STATE.shopFocus = false;
+    if (shopOpen && clHasFocus(shop)) CL_STATE.shopFocus = true;
     if (shopOpen) {
         clEnsureButton(quickbuy);
         clEnsureRoot(quickbuy);
@@ -405,6 +418,71 @@ function clLoop() {
     $.Schedule(CL_STATE.shopOpen ? CL_CONFIG.pollOpen : CL_CONFIG.pollClosed, clLoop);
 }
 
+// --- Item test (only with `counterlens update --debug-items`) ---------------------------------------------
+// Logs what the top bar's item slots reveal to a script. Slots the game shows as "?" are logged as hidden, without details.
+var CL_PROBE = { sig: null, slots: 0, api: false, every: 3.0, maxSlots: 150 };
+
+function clProbeKeys(p) {
+    var out = [];
+    for (var o = p, n = 0; o && n < 5; o = Object.getPrototypeOf(o), n++)
+        Object.getOwnPropertyNames(o).forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); });
+    return out.sort();
+}
+
+function clProbeValues(p) {
+    if (!p) return "-";
+    return clProbeKeys(p).filter(function (k) { return /item|mod|abil|upgrade|image|src|name|class|hero|entindex|data/i.test(k); }).map(function (k) {
+        var v;
+        try { v = p[k]; } catch (e) { return k + "=!"; }
+        return typeof v === "function" ? null : k + "=" + String(v).substring(0, 90);
+    }).filter(Boolean).join(" ");
+}
+
+function clProbeShown(p) {
+    for (; p; p = p.GetParent()) if (!p.visible) return false;
+    return true;
+}
+
+function clProbeItems() {
+    var bar = $.GetContextPanel().GetParent(), found = [];
+    ["TeamFriendly", "TeamEnemy"].forEach(function (id) {
+        var team = bar.FindChild(id), cards = team && team.FindChildTraverse("PlayersContainer");
+        if (!cards) return;
+        var own = clReadTeam(team).local;
+        for (var i = 0; i < cards.GetChildCount(); i++) {
+            var card = cards.GetChild(i), badge = card.FindChildTraverse("HeroBadge"), hero = badge && CL_DATA.heroIds[String(badge.heroid)];
+            var box = card.FindChildTraverse("PlayerModsContainer");
+            if (!hero || !box || (own && !card.BHasClass("LocalPlayer"))) continue;   // own card = control with known items
+            for (var j = 0; j < box.GetChildCount(); j++) {
+                var icons = box.GetChild(j).FindChildTraverse("ModIconsContainer");
+                for (var c = 0; icons && c < icons.GetChildCount(); c++)
+                    for (var k = 0; k < icons.GetChild(c).GetChildCount(); k++) {
+                        var icon = icons.GetChild(c).GetChild(k);
+                        if (icon.visible) found.push({ who: (own ? "ME " : "ENEMY ") + hero, icon: icon });
+                    }
+            }
+        }
+    });
+    var sig = found.map(function (f) { return f.who + (clProbeShown(f.icon) ? "+" : "-"); }).join("|");
+    if (sig === CL_PROBE.sig) return;
+    CL_PROBE.sig = sig;
+    clMsg("ITEMTEST " + found.length + " filled slots");
+    found.forEach(function (f) {
+        if (CL_PROBE.slots++ >= CL_PROBE.maxSlots) return;
+        var q = f.icon.FindChildTraverse("ItemHidden"), head = "ITEMTEST " + f.who + " " + f.icon.id + (clProbeShown(f.icon) ? " on-screen" : " off-screen");
+        if (q && q.visible) { clMsg(head + " HIDDEN"); return; }
+        if (!CL_PROBE.api) { CL_PROBE.api = true; clMsg("ITEMTEST API " + clProbeKeys(f.icon).join(",")); }
+        var cls = Object.keys(CL_DATA.items).filter(function (k) { return f.icon.BHasClass(k); });
+        clMsg(head + " ICON " + clProbeValues(f.icon) + " CLS " + cls.join(","));
+        clMsg(head + " IMAGE " + clProbeValues(f.icon.FindChildTraverse("ModIconImage")) + " MODICON " + clProbeValues(f.icon.FindChildTraverse("mod_icon")));
+    });
+}
+
+function clProbeLoop() {
+    try { clProbeItems(); } catch (e) { clMsg("ITEMTEST stopped: " + e); return; }   // never affects the list
+    $.Schedule(CL_PROBE.every, clProbeLoop);
+}
+
 // The host layout is instantiated once per team; run in one of them only.
 if ($.GetContextPanel().id === "TeamEnemy") {
     if (typeof CL_DATA === "undefined") {
@@ -412,5 +490,6 @@ if ($.GetContextPanel().id === "TeamEnemy") {
     } else {
         clMsg("loaded, data build " + CL_DATA.build);
         $.Schedule(1.0, clLoop);
+        if (CL_DATA.meta && CL_DATA.meta.debugItems) { clMsg("ITEMTEST on"); $.Schedule(5.0, clProbeLoop); }
     }
 }
