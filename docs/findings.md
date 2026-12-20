@@ -157,7 +157,7 @@ Valve zeigt dort **nur Gegner** und pro Held jede betroffene Fähigkeit als eige
 
 - ✅ `abilities.vdata` reicht für Wirkungsprofile: Eigenschaften wie `StunDuration`, `HealAmount`, `SlowPercent`, `CombatBarrier`, Schaden über `m_bIsAbilityDamageProperty`/CSS `tech_damage`, Upgrades in `m_vecAbilityUpgrades`. Nicht nach „STUN“ im ganzen Eintrag suchen: 173 von 176 Fähigkeiten erwähnen es nur als eigene Unterbrechung.
 - ✅ Fähigkeitstexte enthalten Schlüsselwörter (`{g:citadel_inline_attribute:'Stun'}`), nützlich, wenn keine Dauer angegeben ist (z. B. Singularity).
-- `effects.py` (Bedrohungen je Held) + `rules.py` (Item-Rolle × Bedrohung). Standardmäßig aus (`w_rules = 0`). Gewichte **nicht** an die Guides anpassen, das wäre indirektes Kopieren. Messung: `counterlens compare`.
+- `effects.py` (Bedrohungen je Held) + `rules.py` (Item-Rolle × Bedrohung). Seit 2026-12-20 Standard (`w_rules = 1`), Guides sind nicht mehr Teil der Mod. Gewichte **nicht** an die Guides anpassen, das wäre indirektes Kopieren. Messung: `counterlens compare`.
 - ⚠ Ergebnis noch nicht klar besser als dieselben 10 Items für jeden Helden. Die Winrate-Statistik bestätigt weder Regeln noch Guides.
 - ✅ Gegner-Items sind lesbar, siehe unten.
 
@@ -175,3 +175,16 @@ Valve zeigt dort **nur Gegner** und pro Held jede betroffene Fähigkeit als eige
 - `live.py`: Wirkung je Item aus Valves Eigenschaftsnamen (z. B. `BonusMeleeDamagePercent`), gewichtet nach Stufe. `counterlens.js` multipliziert sie mit den Fähigkeiten des Helden (`effects.py`). Gewichte nach Mechanik gesetzt, nicht an Guides angepasst.
 - ✅ Im Match mit sechs Gegnern gelaufen (2026-12-20), ohne Fehler im Log.
 - Gekaufte eigene Items (und darin verbaute) verschwinden aus der Liste: eigene Top-Bar-Karte, bei gleich aussehenden Items die Klassen `owned`/`usedAsComponent` der Shop-Karte. ⚠ Ingame noch zu prüfen, ebenso die kürzeren Begründungen.
+
+## Nur generierte Daten, eigene Auswahl (2026-12-20)
+
+- Breite statt Guide-Nähe als Maßstab: eine Bedrohung zählt mal dem Anteil der Helden, die weniger davon haben (`rules.standing_out`). Vorher hatten 21 von 44 Helden vollen Spirit-Wert, Spirit Resilience stand in jeder Top 8. Simulation mit 500 Teams: 3,8 Items ab ×4 (mit Guides vorher 4,5).
+- Panorama hat offline keinen dauerhaften Speicher gefunden. QOL Lock speichert über eine Webseite (CitadelHTMLPanel → GitHub Pages), das schließt unsere Regel „keine Netzwerkzugriffe“ aus. Deadlock Mod Manager hat externe Plugins, laut RFC 003 noch Entwurf. → Editor als HTML-Datei, die das VPK selbst schreibt (`editor/pack.js`).
+- `.vjs_c` = Kopf + RED2 (enthält CRC32 der Quelle) + DATA (Quelltext unverändert, letzter Block). VPK v2 mit MD5 von Verzeichnis, leerer Archiv-Tabelle und Gesamtdatei. ✅ Source2Viewer `--vpk_verify` ok. ⚠ Im Spiel geladen: noch zu prüfen.
+
+## Werte der Gegner (2026-12-20)
+
+- Top-Bar-Karte → `#PlayerStatDetails` (`citadel_hud_top_bar_player_details.xml`): `#Stat_Health .statNumberLg`, `#Stat_BulletResist` / `#Stat_SpiritResist .statNumberSm`. Sichtbar im Scoreboard. Waffen- und Spirit-Stärke stehen dort nicht als Zahl → aus den gekauften Items (≥ 70 % der Seelen für Waffe + Spirit, ab 4.800).
+- ⚠ Ob die Werte für Gegner gefüllt sind und sich auch bei geschlossenem Scoreboard aktualisieren: Log-Zeilen `[CL] stats hero_x: …` prüfen. Ohne Werte zählt wie bisher nur, was die Items verraten.
+- Schwellen (10–40 % Resistenz, 30 % mehr Leben als der Teamschnitt) sind gesetzt, nicht gemessen.
+- ⚠ Zweiter Knopf (Alle/Offensiv/Defensiv): passt der Text neben sechs Helden-Symbole?

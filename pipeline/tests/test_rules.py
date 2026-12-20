@@ -53,3 +53,37 @@ def test_every_role_has_an_answer():
     cats = json.loads((config.DATA_DIR / "categories.json").read_text(encoding="utf-8"))
     assert {r for rs in cats["items"].values() for r in rs} <= set(rules.ROLE_ANSWERS) & set(cats["labels"])
     assert {t for w in rules.ROLE_ANSWERS.values() for t in w} <= set(effects.THREATS)
+
+
+def test_a_threat_everyone_has_is_not_worth_countering():
+    heroes = {f"h{n}": {"threats": {"heal": [1.0 if n == 0 else 0.3, []]}} for n in range(9)}
+    g = {"heroes": heroes, "items": {"X": {"name": {"en": "X"}, "cost": 1600}}}
+    out = {r.hero: r.score for r in rules.pair(g, {"items": {"X": ["heal_cut"]}})}
+    assert out == {"h0": 1.0}
+
+
+def test_an_item_counts_with_its_best_role_only():
+    g = {"heroes": {"h": {"threats": {"gun": [1.0, []], "spirit": [1.0, []]}}}, "items": {"X": {"name": {"en": "X"}, "cost": 1}}}
+    assert [(r.score, r.role) for r in rules.pair(g, {"items": {"X": ["silence", "disarm"]}})] == [(0.6, "disarm")]
+
+
+def test_picks_file(tmp_path):
+    import json
+
+    import pytest
+
+    from counterlens import editor
+    p = tmp_path / "p.json"
+    assert editor.load_picks(p) is None
+    d = {"format": "counterlens-picks", "version": 1, "heroes": {"hero_x": {"upgrade_y": "off"}}}
+    p.write_text(json.dumps(d))
+    assert '"upgrade_y":"off"' in editor.render_picks(editor.load_picks(p))
+    d["heroes"]["hero_x"]["upgrade_y"] = "huge"
+    p.write_text(json.dumps(d))
+    with pytest.raises(ValueError):
+        editor.load_picks(p)
+
+
+def test_every_role_is_offence_or_defence():
+    assert rules.DEFENCE <= set(rules.ROLE_ANSWERS)
+    assert not rules.DEFENCE & {"move_lock", "heal_cut", "stun", "silence", "disarm", "bullet_shred", "spirit_shred"}

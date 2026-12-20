@@ -1,4 +1,4 @@
-"""`counterlens update`: gamedata -> guides + Valve rules + stats -> scoring -> overrides -> counterlens_data.js."""
+"""`counterlens update`: gamedata -> Valve flags + our rules + stats -> scoring -> overrides -> counterlens_data.js."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import config, generate, guides, live, mechanics, overrides, rules, scoring, stats, vdata_extract
+from . import config, generate, live, mechanics, overrides, rules, scoring, stats, vdata_extract
 
 
 @dataclass
@@ -47,10 +47,6 @@ def run(
     generated: str | None = None,
 ) -> UpdateResult:
     warnings: list[str] = []
-    g = guides.load_guides(data_dir / "guides", data_dir / "aliases.json", gamedata)
-    warnings += [f"guide: unknown hero {x}" for x in g.unknown_heroes]
-    warnings += [f"guide: unknown item {x}" for x in g.unknown_items]
-
     valve = mechanics.valve_counters(gamedata, mechanics.load_rules(data_dir / "rules.json"))
 
     categories = json.loads((data_dir / "categories.json").read_text(encoding="utf-8"))
@@ -67,14 +63,14 @@ def run(
         if not any(lifts.values()):
             warnings.append("stats: no usable rows (ids or thresholds?)")
 
-    counters = scoring.combine(gamedata, valve, g.entries, lifts, categories, s,
+    counters = scoring.combine(gamedata, valve, lifts, categories, s,
                                rules.pair(gamedata, categories) if s.w_rules else [])
     warnings += overrides.apply(counters, overrides.load(data_dir / "overrides.json"), gamedata)
 
     meta = {
         "sources": {
             "valve": "item tooltip flags in abilities.vdata",
-            "guide": sorted({e.source for e in g.entries}),
+            "rules": "effects.py x rules.py",
             "stats": (stats_data or {}).get("params"),
         }
     }

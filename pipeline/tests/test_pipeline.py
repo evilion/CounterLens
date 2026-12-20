@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from counterlens import config, generate, guides, mechanics, overrides, pipeline, scoring, stats, vdata_extract
+from counterlens import config, generate, guides, mechanics, overrides, pipeline, rules, scoring, stats, vdata_extract
 from counterlens.stats import ItemWR
 
 FIX = Path(__file__).parent / "fixtures"
@@ -119,20 +119,17 @@ def test_stats_lifts_min_matches():
 def test_combine(gamedata):
     cats = json.loads((FIX / "data/categories.json").read_text())
     v = mechanics.valve_counters(gamedata)
-    g = guides.load_guides(FIX / "data/guides", FIX / "data/aliases.json", gamedata).entries
     lifts = {"hero_frank": {"upgrade_healbane": (0.06, 1000), "upgrade_metal": (0.005, 1000)}}
-    s = config.Scoring(w_guide={"g_ordered": 0.5})
-    c = scoring.combine(gamedata, v, g, lifts, cats, s)
+    rule = [rules.RuleEntry("hero_frank", "upgrade_healbane", 0.7, "anti_heal", ["a_heal"])]
+    c = scoring.combine(gamedata, v, lifts, cats, config.Scoring(), rule)
     hornet_hex = c["hero_hornet"]["upgrade_containment"]
     assert hornet_hex.w == pytest.approx(1.25)                   # 2 movement abilities
     assert hornet_hex.why["en"] == "Stops movement abilities"
     hb = c["hero_frank"]["upgrade_healbane"]
-    assert hb.src == {"guide", "stats"}
-    assert hb.detail["guide"] == pytest.approx(0.5 * 1.0 * 0.6)  # group factor
+    assert hb.src == {"rules", "stats"} and hb.detail["rules"] == pytest.approx(0.7)
     assert hb.detail["stats"] == pytest.approx(0.5)              # 0.06 >= lift_ref -> saturated
     assert hb.why == {"en": "Anti-heal", "de": "Anti-Heilung"}
-    assert "stats" not in c["hero_frank"]["upgrade_metal"].src   # below threshold
-    assert c["hero_lash"]["upgrade_containment"].src == {"valve", "guide"}
+    assert "upgrade_metal" not in c["hero_frank"]                # below threshold
 
 
 # --- overrides ----------------------------------------------------------------------------------
@@ -178,18 +175,17 @@ def test_window_start():
 def test_update_offline_snapshot(gamedata, tmp_path):
     out = tmp_path / "counterlens_data.js"
     stats_data = json.loads((FIX / "stats.json").read_text())
-    s = config.Scoring(w_guide={"g_ordered": 0.5})
-    res = pipeline.run(gamedata, FIX / "data", out, stats_data, s, generated="2026-01-01T00:00:00+00:00")
+    res = pipeline.run(gamedata, FIX / "data", out, stats_data, generated="2026-01-01T00:00:00+00:00")
     text = out.read_text()
     golden = FIX / "counterlens_data.golden.js"
     if not golden.exists():  # first run writes the golden file; review it, then commit
         golden.write_text(text)
     assert text == golden.read_text()
-    assert res.stats_used and "guide: unknown hero g_ordered: Nobody" in res.warnings
+    assert res.stats_used
     payload = json.loads(text[text.index("{"): text.rstrip().rindex(";")])
     assert payload["heroIds"]["31"] == "hero_lash"
     frank = [e["item"] for e in payload["counters"]["hero_frank"]]
-    assert frank[0] == "upgrade_healbane"                        # guide + stats beats guide only
+    assert frank[0] == "upgrade_healbane"                        # from the statistics
     assert "upgrade_refresher" not in frank                      # generic item ignored by stats
     assert payload["abilities"]["a_grapple"] == {"en": "Grapple"}
 
@@ -207,7 +203,7 @@ def test_localization_strips_gender_marker():
 
 
 def test_every_entry_gets_a_reason(gamedata, tmp_path):
-    c = scoring.Counter("hero_lash", "upgrade_metal", w=0.6, src={"guide"})
+    c = scoring.Counter("hero_lash", "upgrade_metal", w=0.6, src={"stats"})
     out = tmp_path / "o.js"
     generate.write(out, gamedata, {"hero_lash": {"upgrade_metal": c}}, {}, None)
     assert "Counter item" in out.read_text(encoding="utf-8")

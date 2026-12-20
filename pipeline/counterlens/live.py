@@ -11,7 +11,7 @@ import re
 from typing import Any
 
 from .effects import number
-from .rules import ROLE_ANSWERS
+from .rules import DEFENCE, ROLE_ANSWERS
 
 # threat -> [(property names, value that counts as 1.0)]. Properties are Valve's own, so patches are picked up.
 _ITEM_EFFECTS: dict[str, list[tuple[str, float]]] = {
@@ -103,11 +103,12 @@ def payload(gamedata: dict[str, Any], categories: dict[str, Any]) -> dict[str, A
     answers = {r: {t: w for t, w in a.items() if t in known} for r, a in answers.items() if r in roles.values()}
     return {
         "slots": slots,
-        "names": {k: it["name"] for k, it in sorted(shop.items())},
         "heroes": {h: {t: v[0] for t, v in e.get("threats", {}).items() if t in known}
                    for h, e in sorted(gamedata["heroes"].items())},
         "answers": {k: r for k, r in sorted(roles.items()) if answers.get(r)},
         "roles": {r: {"label": categories["labels"][r], "t": a} for r, a in sorted(answers.items()) if a},
+        # Items without a role (own picks): vitality items protect, the others attack.
+        "defence": [k for k, it in sorted(shop.items()) if (roles[k] in DEFENCE if k in roles else it["slot"] == "vitality")],
         "parts": {k: p for k in sorted(shop) if (p := [x for x in all_parts(k, gamedata["items"]) if x in shop])},
         "skillOf": SKILL_OF,
         "spread": SPREAD,

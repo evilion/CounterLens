@@ -2,7 +2,7 @@
 
 Deadlock HUD mod: shows which shop items counter the current enemy team, why, and how many enemies each item counters. Display only — it never buys or clicks anything and never goes online in game.
 
-It adds a counter list under the shop's Quick Buy button, a Counters button next to it, and coloured frames with the enemy count on the shop's own item cards. The list also reacts to the items the enemies have bought, as far as the top bar shows them: items that fit a hero's abilities count more. Technical notes (in German): `docs/findings.md`.
+It adds a counter list under the shop's Quick Buy button, a Counters button next to it, and coloured frames with the enemy count on the shop's own item cards. The list also reacts to what the enemies have bought and to the health and resists on the game's own scoreboard, as far as the HUD shows them: a gun build brings bullet defence, high bullet resist brings the items that lower it. Two buttons switch the order and between all, offensive and defensive items. Technical notes (in German): `docs/findings.md`.
 
 ## Setup (Linux)
 
@@ -29,17 +29,29 @@ counterlens update --wait   # Deadlock still running: install as soon as it is c
 
 Other commands: `doctor` (paths and tools), `data` (only regenerate `counterlens_data.js`), `decompile`.
 
+## Your own picks
+
+`counterlens update` also builds `dist/mod/counterlens-editor.html`: one offline page with the suggested list for every hero. Change how strongly an item counts, hide it or add others, then save the finished mod as a zip for your mod manager. Players need nothing else, no Python and no Go.
+
+Picks can be saved as JSON and only hold what differs from the suggestions, so everything else still gets new data after a patch:
+
+```json
+{"format": "counterlens-picks", "version": 1, "heroes": {"hero_atlas": {"upgrade_healbane": "strong"}, "*": {"upgrade_toxic_bullets": "off"}}}
+```
+
+Levels are `strong`, `normal`, `weak` and `off`; `*` means every hero. If `pipeline/data/my-picks.json` exists, `counterlens update` builds it into the copy it installs (`dist/own/`), never into the files to share (`dist/mod/`).
+
 ## Where the counters come from
 
 | Source | What | Weight |
 |---|---|---|
 | valve | Items whose tooltip lists the enemy's movement/flying abilities (Slowing Hex, Capacitor, Vortex Web, Phantom Strike), read from the game files | 1.0 (+0.25 per extra affected ability) |
-| guide (optional) | Your own lists in `pipeline/data/guides/*.json`, not included here. Format: `{"ordered": false, "heroes": {"Abrams": ["Healbane"]}}` | up to 0.8 |
+| rules | What an item does (`pipeline/data/categories.json`) against what a hero threatens, read from the ability values in the game files. Counts by how much the hero stands out from the others | up to 1.0 |
 | stats | Win-rate lift of an item when the hero is on the enemy team ([deadlock-api](https://deadlock-api.com)), shrunk for small samples | up to 0.5 |
 
-Without a guide list, some heroes have few or no counters; `counterlens update` names those without any.
+`counterlens compare` measures the rules against counter guides you keep locally in `pipeline/data/guides/*.json` (`{"ordered": false, "heroes": {"Abrams": ["Healbane"]}}`). They are never part of the mod.
 
-Corrections go in `pipeline/data/overrides.json`, never in the generated `counterlens_data.js`.
+Corrections for everyone go in `pipeline/data/overrides.json`, never in the generated `counterlens_data.js`.
 
 **Known weakness:** win-rate differences are confounded (who buys the item, when, and whether they're already winning). That's why statistics only adjust items that already have a counter role, and get the lowest weight.
 
@@ -47,7 +59,7 @@ Corrections go in `pipeline/data/overrides.json`, never in the generated `counte
 
 The code, tests, tools, docs and item roles in this repository are under the [MIT licence](LICENSE). It doesn't cover third-party content:
 
-- **Valve:** Deadlock, its hero, item and ability names, its artwork, and the layout file `citadel_hud_top_bar_team.xml`, which this mod extends. Not affiliated with or endorsed by Valve.
+- **Valve:** Deadlock, its hero, item and ability names, its artwork (the built editor contains item and hero icons), and the layout file `citadel_hud_top_bar_team.xml`, which this mod extends. Not affiliated with or endorsed by Valve.
 - **[deadlock-api.com](https://deadlock-api.com):** the win-rate statistics `counterlens update` downloads. They aren't stored here, and the service states no separate licence for its data.
 
 ## Use at your own risk

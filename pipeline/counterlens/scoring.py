@@ -1,4 +1,4 @@
-"""Combine Valve mechanics, curated guides and win-rate statistics into per-hero counter lists."""
+"""Combine Valve mechanics, our rules and win-rate statistics into per-hero counter lists."""
 
 from __future__ import annotations
 
@@ -7,12 +7,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .config import Scoring
-from .guides import GuideEntry
 from .mechanics import REASONS, ValveEntry
 from .rules import RuleEntry
 from .stats import ItemWR
 
-SOURCES = ("valve", "rules", "guide", "stats")
+SOURCES = ("valve", "rules", "stats")
 
 
 @dataclass
@@ -70,7 +69,6 @@ def _label(item_key: str, gamedata: dict[str, Any], categories: dict[str, Any]) 
 def combine(
     gamedata: dict[str, Any],
     valve: list[ValveEntry],
-    guide_entries: list[GuideEntry],
     lifts: dict[str, dict[str, tuple[float, int]]],
     categories: dict[str, Any],
     s: Scoring,
@@ -95,17 +93,6 @@ def combine(
         if not c.why:
             c.why = dict(categories["labels"][r.role])
             c.abilities = list(r.abilities)
-
-    guide_w: dict[tuple[str, str], float] = {}
-    for g in guide_entries:
-        if g.hero not in out:
-            continue
-        w = s.w_guide.get(g.source, 0.3) * max(0.0, 1 - s.guide_rank_decay * g.rank)
-        if g.group:
-            w *= s.guide_group_factor
-        guide_w[(g.hero, g.item)] = guide_w.get((g.hero, g.item), 0.0) + w
-    for (hero, item), w in guide_w.items():
-        get(hero, item).add("guide", min(w, s.w_guide_cap))
 
     for hero, per_item in lifts.items():
         best = sorted(

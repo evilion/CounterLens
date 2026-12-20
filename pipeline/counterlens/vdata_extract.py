@@ -20,7 +20,7 @@ SLOTS = {"EItemSlotType_WeaponMod": "weapon", "EItemSlotType_Tech": "spirit", "E
 LANGS = ("english", "german")
 LANG_CODES = {"english": "en", "german": "de"}
 MAX_SHOP_TIER = 4  # tier 5 = price 9999 placeholder, not in the regular shop
-SCHEMA = 6  # raise when gamedata.json gets new fields, so cached files are rebuilt
+SCHEMA = 7  # raise when gamedata.json gets new fields, so cached files are rebuilt
 VDATA_FILES = ("scripts/abilities.vdata", "scripts/heroes.vdata", "scripts/generic_data.vdata")
 
 

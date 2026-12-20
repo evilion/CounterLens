@@ -14,7 +14,7 @@ Lists = dict[str, list[str]]   # hero -> items, best first
 
 
 def rule_lists(gamedata: dict[str, Any], categories: dict[str, Any], valve: list[Any], s: Scoring) -> Lists:
-    c = scoring.combine(gamedata, valve, [], {}, categories, s, rules.pair(gamedata, categories))
+    c = scoring.combine(gamedata, valve, {}, categories, s, rules.pair(gamedata, categories))
     return {h: [x.item for x in sorted(v.values(), key=lambda x: (-x.w, gamedata["items"][x.item]["cost"], x.item))]
             for h, v in c.items()}
 

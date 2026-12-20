@@ -17,12 +17,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import config, vpk
+from . import config, editor, vpk
 
 APP_ID = 1422450
 STATE_FILE = config.CACHE_DIR / "patch_state.json"
 OWN_MARKERS = ("panorama/scripts/counterlens.vjs_c", "panorama/scripts/counterlens_probe.vjs_c")
-SCRIPTS = ("counterlens_data", "counterlens")
+SCRIPTS = ("counterlens_data", "counterlens_picks", "counterlens")
 L = "panorama/layout/"
 
 # What counterlens.js relies on: layout -> strings that must be in it. Keep in sync with the script.
@@ -36,6 +36,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
 OPTIONAL: dict[str, tuple[str, ...]] = {
     L + "hud_quickbuy.xml": ('id="QuickbuyShopSummary"', "CitadelQuickbuyToggleShopQueue", "gQuickbuyShopShowQueue"),
     L + "citadel_mods_purchased_panel.xml": ('id="ModIconsContainer"',),
+    L + "citadel_hud_top_bar_player_details.xml": ('id="Stat_Health"', 'id="Stat_BulletResist"', 'id="Stat_SpiritResist"'),
     L + "citadel_shop_mod_icon.xml": ('id="modIconContainer"', 'id="ItemHidden"'),
     L + "citadel_shop_mod_view.xml": ('class="modName"', 'class="mod_view"', 'id="background"'),
 }
@@ -229,7 +230,8 @@ def check_other_mods(s2v: Path, pak01: Path, valve: dict[str, str], addons: list
 
 # --- build + install -------------------------------------------------------------------------------------------------
 
-def build_mod(s2v: Path) -> Path:
+def build_mod(s2v: Path, pak01: Path) -> tuple[Path, int]:
+    """Build the mod to share, the editor, and the copy to install (with the own picks, if any). -> (install this, picks)"""
     tests = sorted(str(p) for p in (config.MOD_DIR / "tests").glob("*.test.js"))
     if shutil.which("node"):
         res = subprocess.run(["node", "--test", *tests], capture_output=True, text=True, check=False)
@@ -250,14 +252,30 @@ def build_mod(s2v: Path) -> Path:
     target = out / "pak01_dir.vpk"
     vpk.pack(s2v, out / "root", target)
     shutil.make_archive(str(out / "counterlens"), "zip", out, target.name)
-    return target
+    editor.build(out / "root", out / "counterlens-editor.html", editor.icons(s2v, pak01))
+
+    picks = editor.load_picks(config.DATA_DIR / "my-picks.json")
+    if not picks:
+        return target, 0
+    # Kept apart from the files above: own picks must never end up in what gets shared.
+    own = config.DIST_DIR / "own"
+    shutil.rmtree(own, ignore_errors=True)
+    shutil.copytree(out / "root", own / "root")
+    (own / "src/panorama/scripts").mkdir(parents=True)
+    rel = "panorama/scripts/counterlens_picks.js"
+    (own / "src" / rel).write_text(editor.render_picks(picks), encoding="utf-8")
+    res = subprocess.run([str(plc), "-src", str(own / "src"), "-out", str(own / "root"), rel], capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        raise RuntimeError(f"own picks: compile failed: {res.stderr.strip()}")
+    vpk.pack(s2v, own / "root", own / target.name)
+    return own / target.name, sum(len(v) for v in picks["heroes"].values())
 
 
 def install(built: Path, addons: list[Addon]) -> tuple[bool, str]:
     """Replace our own VPK in addons/. Returns (installed, message)."""
     own = [a for a in addons if a.ours]
     if not own:
-        return False, f"Counterlens is not in the game yet: add {built.with_name('counterlens.zip')} as a local mod in Deadlock Mod Manager"
+        return False, f"Counterlens is not in the game yet: add {built} as a local mod in Deadlock Mod Manager"
     target = next((a for a in own if a.active), own[0])
     if fingerprint(target.path) == fingerprint(built):
         msg = f"addons/{target.path.name} is already up to date"

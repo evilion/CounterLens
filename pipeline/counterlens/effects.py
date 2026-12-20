@@ -133,7 +133,7 @@ def hero_threats(hero: dict[str, Any], abilities: dict[str, dict[str, Any]], bou
                or (words & _SPIRIT_WORDS and re.search(r"(?:Damage|DPS)$", n) and not _SELF.search(n))}
         dmg = {n: v for n, v in dmg.items() if n not in ("TechPower", "WeaponPower") and sum(v) > 0}
         if dmg:
-            raw["spirit"].add(rate * spirit_growth / 3.0, key)
+            raw["spirit"].add(rate * spirit_growth / 4.0, key)   # full = all four abilities deal spirit damage
         flat = max((b + UPGRADE_ONLY * max(up, 0) for n, (b, up) in dmg.items() if not _DOT.search(n)), default=0.0)
         if flat:
             bursts.append((flat, key))

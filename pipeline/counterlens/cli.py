@@ -214,8 +214,11 @@ def cmd_update(args: argparse.Namespace) -> int:
 
     print("3. Build")
     (config.MOD_DIR / config.HOST_LAYOUT).write_text(patch.host_layout(host, build), encoding="utf-8")
-    built = patch.build_mod(s2v)
+    built, picks = patch.build_mod(s2v, gp.pak01)
     _ok("tested, compiled and packed")
+    _ok(f"to share: {config.DIST_DIR / 'mod'}/counterlens.zip and counterlens-editor.html")
+    if picks:
+        _ok(f"with your own picks from data/my-picks.json ({picks} changes): {built}")
 
     print("4. Install")
     patch.save_state(state)
@@ -233,8 +236,6 @@ def cmd_update(args: argparse.Namespace) -> int:
 
 def cmd_compare(args: argparse.Namespace) -> int:
     """Report only: how the rules do against the local guides, with baselines."""
-    import dataclasses
-
     from . import compare, guides, mechanics, pipeline
 
     root, s2v = config.find_deadlock_root(), config.find_source2viewer()
@@ -242,7 +243,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
     build = local_build(gp.steam_inf) if gp else _built_build()
     cache, data = config.CACHE_DIR / str(build), config.DATA_DIR
     g = pipeline.load_gamedata(build, gp, cache, s2v)
-    s = dataclasses.replace(config.SCORING, w_rules=1.0)
+    s = config.SCORING
     cats = json.loads((data / "categories.json").read_text(encoding="utf-8"))
     lists = compare.rule_lists(g, cats, mechanics.valve_counters(g), s)
     by = compare.by_guide(guides.load_guides(data / "guides", data / "aliases.json", g).entries)

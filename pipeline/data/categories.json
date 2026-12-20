@@ -37,7 +37,7 @@
   "Arctic Blast": ["stun"],
   "Crushing Fists": ["stun"],
   "Silence Wave": ["silence"],
-  "Cursed Relic": ["silence"],
+  "Cursed Relic": ["silence", "disarm"],
   "Focus Lens": ["silence"],
   "Silencer": ["silence"],
   "Disarming Hex": ["disarm"],

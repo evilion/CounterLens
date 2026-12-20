@@ -19,7 +19,6 @@ def build_payload(
     gamedata: dict[str, Any], counters: dict[str, dict[str, Counter]], meta: dict[str, Any],
     live: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    used_items: set[str] = set()
     used_abilities: set[str] = set()
     out_counters: dict[str, list[dict[str, Any]]] = {}
     for hero in sorted(counters):
@@ -36,11 +35,9 @@ def build_payload(
             if c.abilities:
                 entry["abilities"] = c.abilities
                 used_abilities.update(c.abilities)
-            used_items.add(c.item)
             lst.append(entry)
         out_counters[hero] = lst
 
-    used_items.update((live or {}).get("answers", {}))   # the mod may add these during a match
     ability_names: dict[str, Any] = {}
     for h in gamedata["heroes"].values():
         for a in h["abilities"]:
@@ -54,7 +51,7 @@ def build_payload(
         "heroes": {k: {"name": h["name"], "icon": h["icon"]} for k, h in sorted(gamedata["heroes"].items())},
         "items": {
             k: {f: gamedata["items"][k][f] for f in ("name", "cost", "tier", "slot", "icon")}
-            for k in sorted(used_items)
+            for k, it in sorted(gamedata["items"].items()) if it.get("shop", True)   # all: picks may add any item
         },
         "abilities": dict(sorted(ability_names.items())),
         "counters": out_counters,

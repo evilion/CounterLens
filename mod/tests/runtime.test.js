@@ -27,7 +27,7 @@ class P {
     texts() { return [this.text, ...this.kids.flatMap(k => k.texts())].filter(Boolean); }
 }
 
-function setup({ friendly, enemy, localIn = "TeamFriendly", lang = "english", toggleArgs = 1 }) {
+function setup({ friendly, enemy, localIn = "TeamFriendly", lang = "english", toggleArgs = 1, picks }) {
     const hud = new P("Panel", null, "CitadelHudRoot"), shop = new P("Panel", hud, "CitadelHudHeroShop"), qb = new P("Panel", hud, "CitadelHudQuickbuy");
     shop.cls.add("gShopOpen");
     new P("Panel", new P("Panel", qb, "SummaryContainer"), "QuickbuyShopSummary");
@@ -43,7 +43,10 @@ function setup({ friendly, enemy, localIn = "TeamFriendly", lang = "english", to
     let next; const timers = []; const msgs = [], events = [];
     const $ = { Msg: m => msgs.push(m), GetContextPanel: () => teams.TeamEnemy, Schedule: (t, f) => { if (f.name === "clLoop") next = f; else timers.push(f); }, Language: () => lang, Localize: t => t, CreatePanel: (t, p, id) => new P(t, p, id), DispatchEvent: (...a) => { events.push(a); if (a[0] === "CitadelQuickbuyToggleShopQueue" && a.length === toggleArgs) qb.cls.delete("gQuickbuyShopShowQueue"); } };
     const ctx = vm.createContext({ $ });
-    for (const f of ["counterlens_data.js", "counterlens.js"]) vm.runInContext(fs.readFileSync(path.join(dir, f), "utf8"), ctx);
+    for (const f of ["counterlens_data.js", "counterlens_picks.js", "counterlens.js"]) {
+        vm.runInContext(fs.readFileSync(path.join(dir, f), "utf8"), ctx);
+        if (picks && f === "counterlens_picks.js") ctx.CL_PICKS = { heroes: picks };
+    }
     const tick = () => { const f = next; next = null; f(); };
     tick();
     return { timers, button: () => qb.FindChildTraverse("CounterlensButton"), hud, shop, qb, teams, msgs, events, tick, ctx, root: () => qb.FindChildTraverse("CounterlensRoot") };
@@ -58,7 +61,7 @@ test("lists items grouped by reason, then by price", () => {
     for (let i = 0; i < 2; i++) { s.root().FindChildTraverse("CounterlensSort").ev.onactivate(); s.timers.splice(0).forEach(f => f()); }
     const list = s.root().FindChildTraverse("CounterlensList"), rows = list.kids;
     assert.ok(rows.length > 9); assert.equal(list.style.height, "427px"); assert.equal(list.hittest, true);
-    assert.ok(s.root().texts().includes(`Counter items (${rows.length})`));
+    assert.ok(s.root().texts().includes(`Counters (${rows.length})`));
     const info = rows.map(r => { const [, price, why, n] = r.texts(); return { why, price: Number(price.replace(",", "")), n: Number(n.slice(1)) }; });
     const order = [...new Set(info.map(i => i.why))];
     assert.equal(info.filter((x, i) => i && x.why !== info[i - 1].why).length, order.length - 1, "each reason is one block");
@@ -172,7 +175,7 @@ const giveItems = (s, i, slots, team = "TeamEnemy") => {
         new P("Panel", icon, "ItemHidden").visible = false; return icon;
     });
 };
-const slotOf = (s, name) => [Object.entries(s.ctx.CL_DATA.live.slots).find(([, v]) => v.items.some(k => s.ctx.CL_DATA.live.names[k].en === name))[0]];
+const slotOf = (s, name) => [Object.entries(s.ctx.CL_DATA.live.slots).find(([, v]) => v.items.some(k => s.ctx.CL_DATA.items[k].name.en === name))[0]];
 const rowOf = (s, name) => s.root().FindChildTraverse("CounterlensList").kids.find(r => r.texts()[0] === name);
 const reopen = s => { s.shop.visible = false; s.tick(); s.shop.visible = true; s.tick(); };
 test("enemy items: melee items on a melee hero raise the melee answer and say why", () => {
@@ -186,14 +189,14 @@ test("enemy items: melee items on a melee hero raise the melee answer and say wh
     giveItems(s, 0, []); reopen(s); assert.equal(place(), before, "sold again");
 });
 test("strongest: more countered enemies always come first, enemy items decide among equals", () => {
-    const s = setup({ friendly: [1], enemy: [all.hero_atlas, all.hero_hornet] });
+    const s = setup({ friendly: [1], enemy: [all.hero_gigawatt, all.hero_hornet] });
     giveItems(s, 1, ["Vampiric Burst", "Sharpshooter", "Burst Fire", "Spellslinger"].map(n => slotOf(s, n))); reopen(s); noErrors(s);
     const rows = s.root().FindChildTraverse("CounterlensList").kids, counts = rows.map(r => Number(r.texts().at(-1).slice(1)));
     assert.deepEqual(counts, [...counts].sort((a, b) => b - a)); assert.ok(new Set(counts).size > 1);
-    assert.match(rows[counts.indexOf(1)].texts()[2], /: Vampiric Burst$/);
+    assert.match(rows[counts.indexOf(1)].texts()[2], /: gun build$/);
     s.root().FindChildTraverse("CounterlensSort").ev.onactivate(); s.timers.splice(0).forEach(f => f());
     const first = s.root().FindChildTraverse("CounterlensList").kids[0].texts();
-    assert.match(first[2], /: Vampiric Burst$/, "biggest threat: enemy items outweigh the count"); assert.equal(first.at(-1), "×1"); noErrors(s);
+    assert.match(first[2], /: gun build$/, "biggest threat: enemy items outweigh the count"); assert.equal(first.at(-1), "×1"); noErrors(s);
 });
 test("enemy items and abilities multiply", () => {
     const s = setup({ friendly: [1], enemy: six }), heal = [slotOf(s, "Infuser")[0], slotOf(s, "Healing Rite")[0]];
@@ -222,7 +225,7 @@ test("a purchase does not redraw the list while it is being read", () => {
 test("a failure while reading items leaves the normal list", () => {
     const s = setup({ friendly: [1], enemy: [all.hero_atlas] }), [i] = giveItems(s, 0, [slotOf(s, "Crushing Fists")]);
     i.FindChildTraverse = () => { throw new Error("boom"); }; ticks(s, 40);
-    assert.equal(s.msgs.filter(m => /boom/.test(m)).length, 1); assert.ok(s.root().FindChildTraverse("CounterlensList").kids.length > 5);
+    assert.equal(s.msgs.filter(m => /items switched off.*boom/.test(m)).length, 1); assert.ok(s.root().FindChildTraverse("CounterlensList").kids.length > 5);
 });
 test("bought items leave the list, the count and the shop frames, and come back when sold", () => {
     const s = setup({ friendly: [1], enemy: six }), c = addCard(s, "Slowing Hex", "canAffordMod"), count = () => s.button().texts()[1]; ticks(s);
@@ -253,11 +256,84 @@ test("clicking our panels never takes the key focus from the shop", () => {
     const walk = p => [p, ...p.kids.flatMap(walk)];
     for (const p of [...walk(s.root()), ...walk(s.button())]) assert.equal(p.keepsFocus, true, p.type + " " + p.id);
     s.shop.SetFocus(); s.tick();
-    for (const click of [() => list().kids[0], () => s.button(), () => s.root().FindChildTraverse("CounterlensSort")]) {
+    for (const click of [() => list().kids[0], () => s.button(), () => s.root().FindChildTraverse("CounterlensSort"), () => s.root().FindChildTraverse("CounterlensShow")]) {
         P.focus = null; s.tick(); click().ev.onactivate(); assert.equal(P.focus, s.shop);
     }
     const search = new P("TextEntry", s.shop, "SearchTextEntry"); search.SetFocus(); s.tick();
     list().kids[0].ev.onactivate(); assert.equal(P.focus, search, "typing in the shop search goes on");
     P.focus = null; s.shop.cls.delete("gShopOpen"); s.tick(); list().kids[0].ev.onactivate(); assert.equal(P.focus, null, "shop closed");
     noErrors(s);
+});
+
+test("own picks: add, hide, change strength, and a hero's entry beats the one for all heroes", () => {
+    const plain = setup({ friendly: [0], enemy: six }), n = Object.keys(plain.ctx.CL_DATA.items);
+    const key = name => n.find(k => plain.ctx.CL_DATA.items[k].name.en === name), list = plain.ctx.CL_DATA.counters.hero_lash, first = list[0].item;
+    const unused = n.find(k => !Object.values(plain.ctx.CL_DATA.counters).some(l => l.some(c => c.item === k)) && !plain.ctx.CL_DATA.live.answers[k]);
+    const s = setup({ friendly: [0], enemy: six, picks: { hero_lash: { [first]: "off", [unused]: "strong", upgrade_gone: "strong" }, "*": { [key("Healbane")]: "off" }, hero_haze: { [key("Healbane")]: "weak" } } });
+    noErrors(s); const c = s.ctx.CL_DATA.counters, has = (h, i) => c[h].find(x => x.item === i);
+    assert.ok(!has("hero_lash", first)); assert.equal(has("hero_lash", unused).w, 1.5); assert.equal(has("hero_lash", unused).why.en, "Your pick"); assert.ok(!has("hero_lash", "upgrade_gone"));
+    assert.ok(!has("hero_abrams" in c ? "hero_abrams" : "hero_atlas", key("Healbane"))); assert.equal(has("hero_haze", key("Healbane")).w, 0.3);
+    assert.ok(s.msgs.some(m => /own picks applied/.test(m)));
+});
+test("hidden items don't come back through enemy items, broken picks are ignored", () => {
+    const s = setup({ friendly: [0], enemy: [all.hero_atlas], picks: { "*": Object.fromEntries(Object.keys(setup({ friendly: [0], enemy: [0] }).ctx.CL_DATA.items).map(i => [i, "off"])) } });
+    giveItems(s, 0, [slotOf(s, "Crushing Fists")]); ticks(s, 20); assert.equal(s.root().FindChildTraverse("CounterlensList")?.kids.filter(k => k.kids.length).length || 0, 0); noErrors(s);
+    const b = setup({ friendly: [0], enemy: six, picks: { hero_lash: 5, "*": "x" } }); assert.ok(b.root().FindChildTraverse("CounterlensList").kids.length > 5);
+});
+
+const giveStats = (s, i, hp, bullet, spirit) => {
+    const card = s.teams.TeamEnemy.kids[0].kids[i]; card.kids = card.kids.filter(k => k.id !== "PlayerStatDetails");
+    const box = new P("Panel", card, "PlayerStatDetails");
+    for (const [id, c, v] of [["Stat_Health", "statNumberLg", hp], ["Stat_BulletResist", "statNumberSm", bullet], ["Stat_SpiritResist", "statNumberSm", spirit]]) {
+        const l = new P("Label", new P("Panel", box, id), ""); l.cls.add(c); l.text = v;
+    }
+};
+test("enemy stats: high resist brings the items that lower it, with the number as the reason", () => {
+    const s = setup({ friendly: [1], enemy: [all.hero_haze, all.hero_lash] });
+    const shred = n => rowOf(s, n)?.texts(), hits = n => Number((shred(n) || ["×0"]).at(-1).slice(1)), before = hits("Bullet Resist Shredder");
+    giveStats(s, 0, "2,450", "42%", "-5%"); giveStats(s, 1, "2.500", "40%", "0%"); reopen(s); noErrors(s);
+    assert.equal(hits("Bullet Resist Shredder"), 2); assert.ok(before < 2);
+    assert.equal(shred("Bullet Resist Shredder")[2], "Lowers bullet resist: 40% bullet resist");
+    rowOf(s, "Bullet Resist Shredder").ev.onmouseover(); assert.match(s.events.at(-1)[2], /Haze: .* · 40% bullet resist/);
+    giveStats(s, 0, "2,450", "0%", "45%"); giveStats(s, 1, "2,500", "0%", "45%"); reopen(s);
+    assert.ok(["Mystic Vulnerability", "Spirit Shredder", "Spirit Sap"].some(n => hits(n) === 2)); assert.ok(hits("Bullet Resist Shredder") < 2);
+    assert.ok(s.msgs.some(m => /stats hero_haze: \{"hp":2500,"bullet":0,"spirit":45\}/.test(m))); noErrors(s);
+});
+test("enemy stats: empty or unresolved labels and hidden panels are ignored, a failure only switches stats off", () => {
+    const s = setup({ friendly: [1], enemy: [all.hero_haze] }), read = () => JSON.stringify(s.ctx.clReadStats(["hero_haze"]));
+    for (const v of ["", "{s:stat_max_health}", "0"]) { giveStats(s, 0, v, "40%", "0%"); assert.equal(read(), "{}"); }
+    giveStats(s, 0, "2000", "40%", "0%"); assert.notEqual(read(), "{}");
+    const box = s.teams.TeamEnemy.FindChildTraverse("PlayerStatDetails"); box.visible = false; assert.equal(read(), "{}"); box.visible = true;
+    box.FindChildTraverse = () => { throw new Error("boom"); }; ticks(s, 40);
+    assert.equal(s.msgs.filter(m => /stats switched off.*boom/.test(m)).length, 1); assert.ok(s.root().FindChildTraverse("CounterlensList").kids.length > 5);
+});
+test("a gun or spirit build brings the matching defence and drops the other one, except own picks", () => {
+    const D = setup({ friendly: [0], enemy: [0] }).ctx.CL_DATA, role = r => Object.keys(D.live.answers).filter(k => D.live.answers[k] === r);
+    const listed = (h, r) => role(r).some(i => D.counters[h].some(c => c.item === i)), hero = Object.keys(D.counters).find(h => listed(h, "spirit_safety"));
+    const guns = ["weapon|3|", "weapon|4|"].flatMap(p => Object.keys(D.live.slots).filter(k => k.startsWith(p)).slice(0, 2)), magic = ["spirit|3|", "spirit|4|"].flatMap(p => Object.keys(D.live.slots).filter(k => k.startsWith(p)).slice(0, 2));
+    const run = (owned, picks) => { const s = setup({ friendly: [1], enemy: [all[hero]], picks }); const r = s.ctx.clRank([hero], "strongest", { [hero]: owned }, {}).map(x => D.live.answers[x.item]); noErrors(s); return r; };
+    assert.ok(run([]).includes("spirit_safety"));
+    const gun = run(guns); assert.ok(gun.includes("bullet_safety") && !gun.includes("spirit_safety") && !gun.includes("burst_safety"));
+    const spirit = run(magic); assert.ok(spirit.includes("spirit_safety") && !spirit.includes("bullet_safety"));
+    assert.ok(run(guns, { [hero]: { [role("spirit_safety")[0]]: "weak" } }).includes("spirit_safety"));
+});
+test("much more health than the team's average brings health damage", () => {
+    const s = setup({ friendly: [1], enemy: six }), n = () => { const r = rowOf(s, "Decay"); return r ? r.texts() : []; };
+    six.forEach((_, i) => giveStats(s, i, i ? "2000" : "3600", "0%", "0%")); reopen(s); noErrors(s);
+    assert.match(n()[2] || "", /: 3,600 health$/);
+});
+
+test("second button: all, offence, defence; list, count and shop cards follow", () => {
+    for (const lang of ["english", "german"]) {
+        const s = setup({ friendly: [1], enemy: six, lang }), D = s.ctx.CL_DATA, nm = k => lang === "german" ? D.items[k].name.de : D.items[k].name.en;
+        const names = () => s.root().FindChildTraverse("CounterlensList").kids.map(r => r.texts()[0]), count = () => parseInt(s.button().texts()[1]);
+        const click = () => { s.root().FindChildTraverse("CounterlensShow").ev.onactivate(); s.timers.splice(0).forEach(f => f()); ticks(s); };
+        const hex = addCard(s, nm("upgrade_containment")); ticks(s); const before = names(); assert.ok(hex.mark().visible);
+        click(); const off = names(); assert.match(s.root().FindChildTraverse("CounterlensShow").texts()[0], /^Offen/);
+        assert.ok(off.includes(nm("upgrade_containment"))); assert.equal(count(), off.length); assert.ok(hex.mark().visible);
+        click(); const def = names(); assert.match(s.root().FindChildTraverse("CounterlensShow").texts()[0], /^Defen/);
+        assert.ok(def.length && off.length); assert.ok(!def.includes(nm("upgrade_containment"))); assert.equal(hex.mark().visible, false);
+        assert.deepEqual([...off, ...def].sort(), [...before].sort());
+        click(); assert.deepEqual(names(), before); noErrors(s);
+    }
 });

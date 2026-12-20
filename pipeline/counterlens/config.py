@@ -47,15 +47,10 @@ class Scoring:
     w_valve: float = 1.0
     w_valve_per_extra_ability: float = 0.25
     w_stats_max: float = 0.5
-    w_rules: float = 0.0             # effects.py/rules.py; 0 = off until checked in game (then about 1.0)
+    w_rules: float = 1.0             # effects.py/rules.py, score 0..1
     min_days: int = 7                # stats window: from build date, but at least this many days
     max_days: int = 30
     min_average_badge: int | None = None
-    # optional local guides (data/guides/<name>.json, not in the repository); others get 0.3
-    w_guide: dict[str, float] = field(default_factory=lambda: {"dib_cheatsheet_2026-11": 0.6, "puce_2026-02-25": 0.35})
-    guide_rank_decay: float = 0.1    # ordered guides: weight * (1 - decay * rank)
-    guide_group_factor: float = 0.6  # entry came from a group like "Anti-Heal Items"
-    w_guide_cap: float = 0.8
     shop_only: bool = True
     stats_counter_items_only: bool = True  # stats only for items with a role in categories.json (generic power items are noise)
 
