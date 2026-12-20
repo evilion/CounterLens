@@ -55,13 +55,19 @@ Corrections for everyone go in `pipeline/data/overrides.json`, never in the gene
 
 **Known weakness:** win-rate differences are confounded (who buys the item, when, and whether they're already winning). That's why statistics only adjust items that already have a counter role, and get the lowest weight.
 
+## Credits
+
+Win-rate statistics come from the [Deadlock API](https://deadlock-api.com), an open and free community resource for Deadlock data. CounterLens contains only results calculated from them, and only downloads them when a new version is built, never during a game. If you find the data useful, you can [support the project on Patreon](https://www.patreon.com/c/manuelhexe). CounterLens is not affiliated with the Deadlock API.
+
 ## Licence
 
 The code, tests, tools, docs and item roles in this repository are under the [MIT licence](LICENSE). It doesn't cover third-party content:
 
-- **Valve:** Deadlock, its hero, item and ability names, its artwork (the built editor contains item and hero icons), and the layout file `citadel_hud_top_bar_team.xml`, which this mod extends. Not affiliated with or endorsed by Valve.
+- **Valve:** Deadlock, its hero, item and ability names, its artwork (the built editor contains item and hero icons), and the layout file `citadel_hud_top_bar_team.xml`, which this mod extends. All of it belongs to Valve; see the disclaimer below.
 - **[deadlock-api.com](https://deadlock-api.com):** the win-rate statistics `counterlens update` downloads. They aren't stored here, and the service states no separate licence for its data.
 
-## Use at your own risk
+## Disclaimer
 
-Valve has no official statement on HUD mods. This mod only reads what the HUD already shows.
+CounterLens is an unofficial, free fan project. It is not affiliated with, endorsed, sponsored or approved by Valve Corporation. Valve, Deadlock, Steam and all related names, logos and artwork are trademarks or registered trademarks and property of Valve Corporation.
+
+Valve has no official statement on HUD mods. This mod only shows information based on what the HUD already displays and never plays for you, but you use it at your own risk. A Deadlock update can break it at any time.
