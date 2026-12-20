@@ -55,7 +55,7 @@ const noErrors = s => assert.deepEqual(s.msgs.filter(m => /error/.test(m)), []);
 
 test("lists items grouped by reason, then by price", () => {
     const s = setup({ friendly: [all.hero_ratking], enemy: six }); noErrors(s);
-    s.root().FindChildTraverse("CounterlensSort").ev.onactivate(); s.timers.forEach(f => f());
+    for (let i = 0; i < 2; i++) { s.root().FindChildTraverse("CounterlensSort").ev.onactivate(); s.timers.splice(0).forEach(f => f()); }
     const list = s.root().FindChildTraverse("CounterlensList"), rows = list.kids;
     assert.ok(rows.length > 9); assert.equal(list.style.height, "427px"); assert.equal(list.hittest, true);
     assert.ok(s.root().texts().includes(`Counter items (${rows.length})`));
@@ -106,7 +106,7 @@ test("only harmless UI events are ever dispatched", () => {
     const names = new Set([...src.matchAll(/DispatchEvent\("(\w+)"/g)].map(m => m[1]));
     assert.deepEqual([...names].sort(), ["CitadelQuickbuyToggleShopQueue", "UIHideTextTooltip", "UIShowTextTooltip"]);
 });
-test("sort toggle switches between reason/price and strongest, and back", () => {
+test("sort button goes through most enemies, biggest threat and reason/price, and back", () => {
     for (const lang of ["english", "german"]) {
         const s = setup({ friendly: [1], enemy: six, lang });
         const names = () => s.root().FindChildTraverse("CounterlensList").kids.map(r => r.texts()[0]);
@@ -114,6 +114,7 @@ test("sort toggle switches between reason/price and strongest, and back", () => 
         const before = names();
         const counts = s.root().FindChildTraverse("CounterlensList").kids.map(r => Number(r.texts().at(-1).slice(1)));
         assert.deepEqual(counts, [...counts].sort((a, b) => b - a), "strongest is the default");
+        click(); assert.match(s.root().FindChildTraverse("CounterlensSort").texts()[0], /threat|Gefahr/); assert.deepEqual(names(), before, "same order while no enemy owns items");
         click(); assert.notDeepEqual(names(), before); assert.deepEqual(names().sort(), [...before].sort());
         for (let i = 0; i < 12; i++) s.tick();
         assert.match(s.root().FindChildTraverse("CounterlensSort").texts()[0], /A–Z/);
@@ -126,23 +127,29 @@ const addCard = (s, name, ...cls) => {   // same nesting as citadel_shop_mod_vie
     return { card, label, bg: card.kids[0], mark: () => card.FindChild("CounterlensMark") };
 };
 const ticks = (s, n = 10) => { for (let i = 0; i < n; i++) s.tick(); };
-test("shop cards get the same colour and count as the list", () => {
-    const s = setup({ friendly: [1], enemy: six });
-    const a = addCard(s, "Slowing Hex", "canAffordMod"), other = addCard(s, "Monster Rounds", "canAffordMod"); ticks(s);
-    const row = s.root().FindChildTraverse("CounterlensList").kids.find(r => r.texts()[0] === "Slowing Hex");
-    assert.equal(a.mark().texts()[0], row.texts().at(-1)); assert.equal(a.mark().style.border.split(" ")[2], row.style.border.split(" ")[2]);
-    assert.equal(a.card.style.boxShadow, row.style.boxShadow); assert.equal(a.mark().hittest, false); assert.equal(other.mark(), null); noErrors(s);
+const rowsBy = (s, test) => s.root().FindChildTraverse("CounterlensList").kids.map(r => [r.texts()[0], Number(r.texts().at(-1).slice(1)), r]).find(([, n]) => test(n));
+test("shop cards: number in the list's colour, frame and glow only from x4 on", () => {
+    const s = setup({ friendly: [1], enemy: six }), [many, n4, row] = rowsBy(s, n => n >= 4), [few, n3] = rowsBy(s, n => n === 2 || n === 3);
+    const a = addCard(s, many, "canAffordMod"), b = addCard(s, few, "canAffordMod"), other = addCard(s, "Monster Rounds", "canAffordMod"); ticks(s);
+    assert.equal(a.mark().texts()[0], "×" + n4); assert.match(a.mark().style.border, /^2px/); assert.equal(a.mark().style.border.split(" ")[2], row.style.border.split(" ")[2]);
+    assert.equal(a.card.style.boxShadow, row.style.boxShadow); assert.equal(a.mark().hittest, false);
+    assert.equal(b.mark().texts()[0], "×" + n3); assert.ok(b.mark().visible); assert.match(b.mark().style.border, /^0px/); assert.equal(b.card.style.boxShadow, null);
+    assert.equal(other.mark(), null); noErrors(s);
 });
-test("unaffordable counter cards keep the tint on their content only", () => {
-    const s = setup({ friendly: [1], enemy: six }); const c = addCard(s, "Slowing Hex"); ticks(s);
-    assert.equal(c.card.style.washColor, "none"); assert.equal(c.bg.style.washColor, "#e70023ba"); assert.match(c.card.style.backgroundColor, /^#[0-9a-f]{6}$/);
-    c.card.cls.add("canAffordMod"); ticks(s);
-    for (const st of [c.card.style.backgroundColor, c.card.style.washColor, c.card.style.opacity, c.bg.style.washColor, c.bg.style.opacity]) assert.equal(st, null);
+test("greyed-out cards keep the game's look: a plain frame, no glow, no colours of ours", () => {
+    const s = setup({ friendly: [1], enemy: six }), [many] = rowsBy(s, n => n >= 4);
+    const cards = [[], ["canAffordMod", "itemDisabled"], ["canAffordMod", "disabledFromPurchasing"]].map(cls => addCard(s, many, ...cls)); ticks(s);
+    for (const c of cards) {
+        assert.match(c.mark().style.border, /^2px/); assert.equal(c.card.style.boxShadow, null);
+        for (const st of [c.card.style, c.bg.style]) for (const k of ["washColor", "opacity", "backgroundColor"]) assert.equal(st[k], undefined, k);
+    }
+    cards[0].card.cls.add("canAffordMod"); ticks(s); assert.ok(cards[0].card.style.boxShadow, "affordable again");
+    cards[0].card.cls.delete("canAffordMod"); ticks(s); assert.equal(cards[0].card.style.boxShadow, null); noErrors(s);
 });
 test("highlights follow reused cards and the Counters button, but survive Quick Buy", () => {
     const s = setup({ friendly: [1], enemy: six }); const c = addCard(s, "Slowing Hex"); ticks(s);
     s.qb.cls.add("gQuickbuyShopShowQueue"); ticks(s); assert.equal(c.mark().visible, true); s.qb.cls.clear(); ticks(s);
-    c.label.text = "Monster Rounds"; ticks(s); assert.equal(c.mark().visible, false); assert.equal(c.card.style.washColor, null); assert.equal(c.card.style.boxShadow, null);
+    c.label.text = "Monster Rounds"; ticks(s); assert.equal(c.mark().visible, false); assert.equal(c.card.style.boxShadow, null);
     c.label.text = "Slowing Hex"; ticks(s); assert.equal(c.mark().visible, true);
     s.button().ev.onactivate(); assert.equal(c.mark().visible, false); noErrors(s);
 });
@@ -177,6 +184,16 @@ test("enemy items: melee items on a melee hero raise the melee answer and say wh
     assert.deepEqual(rowOf(s, "Rebuttal").kids.filter(k => k.img && /^1px/.test(k.style.border)).map(k => /atlas|bull/.test(k.img)), [true], "only the hero it is about is framed");
     rowOf(s, "Rebuttal").ev.onmouseover(); assert.match(s.events.at(-1)[2], /Abrams: .* · Abrams has Crushing Fists and Melee Charge/);
     giveItems(s, 0, []); reopen(s); assert.equal(place(), before, "sold again");
+});
+test("strongest: more countered enemies always come first, enemy items decide among equals", () => {
+    const s = setup({ friendly: [1], enemy: [all.hero_atlas, all.hero_hornet] });
+    giveItems(s, 1, ["Vampiric Burst", "Sharpshooter", "Burst Fire", "Spellslinger"].map(n => slotOf(s, n))); reopen(s); noErrors(s);
+    const rows = s.root().FindChildTraverse("CounterlensList").kids, counts = rows.map(r => Number(r.texts().at(-1).slice(1)));
+    assert.deepEqual(counts, [...counts].sort((a, b) => b - a)); assert.ok(new Set(counts).size > 1);
+    assert.match(rows[counts.indexOf(1)].texts()[2], /: Vampiric Burst$/);
+    s.root().FindChildTraverse("CounterlensSort").ev.onactivate(); s.timers.splice(0).forEach(f => f());
+    const first = s.root().FindChildTraverse("CounterlensList").kids[0].texts();
+    assert.match(first[2], /: Vampiric Burst$/, "biggest threat: enemy items outweigh the count"); assert.equal(first.at(-1), "×1"); noErrors(s);
 });
 test("enemy items and abilities multiply", () => {
     const s = setup({ friendly: [1], enemy: six }), heal = [slotOf(s, "Infuser")[0], slotOf(s, "Healing Rite")[0]];

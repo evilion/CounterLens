@@ -12,11 +12,12 @@ var CL_CONFIG = {
     pollClosed: 0.25,
     enemyEvery: 10,      // re-read the enemy heroes every 10th check (~0.5 s)
     highlight: true,     // mark counter items on the shop's own cards
+    frameFrom: 4,        // shop cards: frame from this many countered enemies on, below that only the number
     highlightEvery: 4,   // re-check the cards every 4th check (~0.2 s)
     liveMin: 0.2,        // enemy items must matter at least this much to change the list
     liveHit: 0.5,        // and this much to count a hero in ×N who isn't countered by that item anyway
     liveNew: 2,          // per enemy and kind of counter: at most this many items not listed for that hero anyway
-    liveRank: 2          // sort "strongest": a full 1.0 from enemy items counts like this many countered enemies
+    liveRank: 2          // a full 1.0 from enemy items; "threat": worth this many countered enemies, "strongest": only among equal ×N
 };
 var CL_LIVE_COLOR = "#ffd27a";   // reason text of rows raised by items the enemies own
 
@@ -30,9 +31,11 @@ var CL_TIERS = [
 ];
 
 var CL_TEXT = {
-    en: { title: "Counter items", button: "Counters", items: "items", sort: { reason: "Sort: A–Z, price", strongest: "Sort: Strongest" }, none: "Waiting for enemy heroes", has: "has", and: "and", or: "or" },
-    de: { title: "Konter-Items", button: "Konter", items: "Items", sort: { reason: "Sortiert: A–Z, Preis", strongest: "Sortiert: Stärkste" }, none: "Warte auf gegnerische Helden", has: "hat", and: "und", or: "oder" }
+    en: { title: "Counter items", button: "Counters", items: "items", sort: { reason: "Sort: A–Z, price", strongest: "Sort: Most enemies", threat: "Sort: Biggest threat" }, none: "Waiting for enemy heroes", has: "has", and: "and", or: "or" },
+    de: { title: "Konter-Items", button: "Konter", items: "Items", sort: { reason: "Sortiert: A–Z, Preis", strongest: "Sortiert: Meiste Gegner", threat: "Sortiert: Größte Gefahr" }, none: "Warte auf gegnerische Helden", has: "hat", and: "und", or: "oder" }
 };
+
+var CL_SORTS = ["strongest", "threat", "reason"];   // order of the sort button
 
 var CL_STATE = { root: null, button: null, sig: null, open: true, sort: "strongest", errors: 0,
     shop: null, quickbuy: null, shopOpen: false, shopFocus: false, switching: false, ticks: 0,
@@ -266,6 +269,7 @@ function clReadEnemies() {
 }
 
 // sort "reason": what the item prevents (A-Z), then price. "strongest": most enemies countered, then score.
+// "threat": what the enemies have bought can outweigh the number of enemies.
 // Items the enemies own (`owned`: hero -> slot keys) raise matching counters and can add new ones.
 function clRank(enemies, sort, owned) {
     var byItem = {};
@@ -299,11 +303,13 @@ function clRank(enemies, sort, owned) {
 
     var lang = clLang();
     function cost(r) { return CL_DATA.items[r.item].cost; }
-    function rank(r) { return r.hits.length + CL_CONFIG.liveRank * r.live; }
+    function strength(r) { return r.score + (CL_CONFIG.liveRank - 1) * r.live; }
     function strongest(x, y) {
-        return rank(y) - rank(x) || y.hits.length - x.hits.length || y.score - x.score || cost(x) - cost(y) || (x.item < y.item ? -1 : 1);
+        return y.hits.length - x.hits.length || strength(y) - strength(x) || cost(x) - cost(y) || (x.item < y.item ? -1 : 1);
     }
+    function danger(r) { return r.hits.length + CL_CONFIG.liveRank * r.live; }
     if (sort === "strongest") return rows.sort(strongest);
+    if (sort === "threat") return rows.sort(function (x, y) { return danger(y) - danger(x) || strongest(x, y); });
     return rows.sort(function (x, y) {
         var a = x.why[lang], b = y.why[lang];
         if (a !== b) return a < b ? -1 : 1;
@@ -475,7 +481,7 @@ function clRender(root, enemies) {
         return;
     }
     clSortToggle(head, t.sort[CL_STATE.sort], function () {
-        CL_STATE.sort = CL_STATE.sort === "reason" ? "strongest" : "reason";
+        CL_STATE.sort = CL_SORTS[(CL_SORTS.indexOf(CL_STATE.sort) + 1) % CL_SORTS.length];
         clRender(root, enemies);
     });
     enemies.forEach(function (h) {
@@ -495,17 +501,17 @@ function clNormName(text) {
     return String(text).replace(/^#\|[a-z]+\|#/, "").trim().toLowerCase();
 }
 
-// Red tint and fading of cards you can't afford (Valve's rule for a CitadelShopMod without these classes).
-function clUnaffordable(card) {
-    return !["canAffordMod", "owned", "usedAsComponent", "itemDisabled", "disabledFromPurchasing"].some(function (c) {
-        return card.BHasClass(c);
-    }) && !card.BAscendantHasClass("gEditingBuilds") && !card.BAscendantHasClass("RestrictedItems");
+// Cards the game shows normally. All others (too expensive, disabled, restricted) are greyed out or tinted by the game.
+function clBuyable(card) {
+    return card.BHasClass("canAffordMod") && !card.BHasClass("itemDisabled") && !card.BHasClass("disabledFromPurchasing") &&
+        (!card.BAscendantHasClass("RestrictedItems") || card.BHasClass("AllowedInRestrictedShop"));
 }
 
+// Like Valve's Quick Buy frame, the mark is part of the card, so it fades with a greyed-out card; only the glow is ours to drop.
 function clMarkCard(card, count) {
     var mark = card.FindChild("CounterlensMark");
     if (!count && !mark) return;
-    var look = count ? count + (clUnaffordable(card) ? "dim" : "") : "";
+    var buyable = clBuyable(card), look = count ? count + (buyable ? "" : "dim") : "";
     if (mark && mark.GetAttributeString("look", "") === look) return;
     if (!mark) {
         mark = clMake("Panel", card, { width: "100%", height: "100%", zIndex: "20", borderRadius: "3px" }, "CounterlensMark");
@@ -517,20 +523,11 @@ function clMarkCard(card, count) {
     }
     mark.SetAttributeString("look", look);
     mark.visible = !!count;
-    // The tint sits on the whole card and would discolour the frame, so move it to the card's content.
-    var dim = look.indexOf("dim") > 0, content = card.FindChild("background");
-    if (content) {
-        card.style.washColor = dim ? "none" : null;
-        card.style.opacity = dim ? "1" : null;
-        content.style.washColor = dim ? "#e70023ba" : null;
-        content.style.opacity = dim ? "0.5" : null;
-        // Average shop background: without it the glow shines through the half-transparent content.
-        card.style.backgroundColor = dim ? "#7d7264" : null;
-    }
     var tier = count ? CL_TIERS[Math.min(count, CL_TIERS.length - 1)] : null;
-    card.style.boxShadow = tier && tier.glow ? tier.glow : null;
+    var framed = count >= CL_CONFIG.frameFrom;   // below that only the number
+    card.style.boxShadow = framed && buyable && tier.glow ? tier.glow : null;
     if (!tier) return;
-    mark.style.border = "2px solid " + tier.color;
+    mark.style.border = (framed ? "2px solid " : "0px solid ") + tier.color;
     var label = mark.GetChild(0);
     label.text = "×" + count;
     label.style.color = tier.color;

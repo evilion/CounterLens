@@ -151,7 +151,7 @@ Valve zeigt dort **nur Gegner** und pro Held jede betroffene Fähigkeit als eige
 - Nicht leistbare Karten: Valve färbt die ganze Karte (`wash-color #e70023ba`, `opacity 0.5`). Damit der Rahmen seine Farbe behält, verschieben wir das bei Konter-Karten auf `#background`.
 - ×2 ist pink (`#ff5fc4`, Nutzerentscheidung 2026-12-17): Blau war von Valves hellblauem Quick-Buy-Rahmen kaum zu unterscheiden. Zusätzlich ×N oben auf der Karte.
 - ✅ Im Spiel bestätigt (Screenshots 2026-12-17, 3440×1440, Tab „Alle Items“): Farben und ×N stimmen mit der Liste überein; Counters aus → Karten wieder original. Liste, Knopf und Position passen auch bei 3440×1440.
-- ✅ Nicht leistbare Karten: Rahmenfarbe bleibt echt (Screenshots 2026-12-17). `box-shadow` füllt auch das Innere und schien durch den halbtransparenten Inhalt, Namen waren kaum lesbar → deckender Kartenhintergrund `#7d7264` (Mittelwert Shop-Hintergrund). Vom Nutzer im Spiel bestätigt (2026-12-17).
+- Karten-Markierung nach Tester-Feedback (2026-12-20): Rahmen und Glow erst ab ×4, darunter nur die Zahl. Ausgegraute Karten (zu teuer, deaktiviert, eingeschränkt) behalten das Aussehen des Spiels; der Rahmen liegt in der Karte und verblasst mit ihr, wie Valves Quick-Buy-Rahmen (`#Outline`). Kein Glow dort: `box-shadow` füllt auch das Innere und scheint durch den halbtransparenten Inhalt. ⚠ Ingame noch zu prüfen.
 
 ## Regeln aus den Spieldateien (2026-12-17)
 
