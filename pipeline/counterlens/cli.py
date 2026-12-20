@@ -205,7 +205,7 @@ def cmd_update(args: argparse.Namespace) -> int:
             stats_data = _cached_stats(cache)
             _warn(f"deadlock-api not available ({type(exc).__name__}), using "
                   + ("the last downloaded statistics" if stats_data else "no statistics"))
-    res = pipeline.run(gamedata, config.DATA_DIR, pipeline.default_out(), stats_data, debug_items=args.debug_items)
+    res = pipeline.run(gamedata, config.DATA_DIR, pipeline.default_out(), stats_data)
     for w in res.warnings:
         _warn(w)
     if res.without_counters:
@@ -301,7 +301,6 @@ def main(argv: list[str] | None = None) -> int:
     u.add_argument("--no-install", action="store_true", help="build only")
     u.add_argument("--offline", action="store_true", help="no download; use the last statistics")
     u.set_defaults(fn=cmd_update)
-    u.add_argument("--debug-items", action="store_true", help="test build: log what the enemies' item slots reveal")
     c = sub.add_parser("compare", help="compare the rules (effects.py, rules.py) with the local guides and statistics")
     c.set_defaults(fn=cmd_compare)
     x = sub.add_parser("data", help="only regenerate counterlens_data.js")

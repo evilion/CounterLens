@@ -20,7 +20,7 @@ SLOTS = {"EItemSlotType_WeaponMod": "weapon", "EItemSlotType_Tech": "spirit", "E
 LANGS = ("english", "german")
 LANG_CODES = {"english": "en", "german": "de"}
 MAX_SHOP_TIER = 4  # tier 5 = price 9999 placeholder, not in the regular shop
-SCHEMA = 2  # raise when gamedata.json gets new fields, so cached files are rebuilt
+SCHEMA = 6  # raise when gamedata.json gets new fields, so cached files are rebuilt
 VDATA_FILES = ("scripts/abilities.vdata", "scripts/heroes.vdata", "scripts/generic_data.vdata")
 
 
@@ -141,6 +141,7 @@ def build_gamedata(
         }
 
     from .effects import hero_threats
+    from .live import item_threats
 
     heroes: dict[str, Any] = {}
     for key, h in sorted(heroes_all.items()):
@@ -182,6 +183,9 @@ def build_gamedata(
             "tier": tier,
             "cost": int(prices[tier]) if tier < len(prices) else 0,
             "slot": slot,
+            "parts": [c for c in it.get("m_vecComponentItems") or [] if isinstance(c, str)],   # items it is built from
+            "threats": item_threats(it.get("m_mapAbilityProperties") or {}),
+            "css": it.get("m_strCSSClass") or "",   # style class that selects the HUD icon; not always unique
             "icon": it.get("m_strShopIconLarge") or it.get("m_strAbilityImage", ""),
             "counters_movement": truthy(it.get("m_bTooltipShowEnemyMovementAbilities")),
             "counters_flying": truthy(it.get("m_bTooltipShowEnemyFlyingAbilities")),

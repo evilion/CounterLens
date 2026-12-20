@@ -8,6 +8,7 @@ class P {
     GetChildCount() { return this.kids.length; }
     GetChild(i) { return this.kids[i]; }
     BHasClass(c) { return this.cls.has(c); }
+    BHasHoverStyle() { return false; }
     IsValid() { return this.ok; }
     FindChildTraverse(id) { for (const k of this.kids) { if (k.id === id) return k; const r = k.FindChildTraverse(id); if (r) return r; } return null; }
     BAscendantHasClass(c) { for (let p = this; p; p = p.parent) if (p.cls.has(c)) return true; return false; }
@@ -58,7 +59,7 @@ test("lists items grouped by reason, then by price", () => {
     const list = s.root().FindChildTraverse("CounterlensList"), rows = list.kids;
     assert.ok(rows.length > 9); assert.equal(list.style.height, "427px"); assert.equal(list.hittest, true);
     assert.ok(s.root().texts().includes(`Counter items (${rows.length})`));
-    const info = rows.map(r => { const [, sub, n] = r.texts(), [price, why] = sub.split(" · "); return { why, price: Number(price.replace(",", "")), n: Number(n.slice(1)) }; });
+    const info = rows.map(r => { const [, price, why, n] = r.texts(); return { why, price: Number(price.replace(",", "")), n: Number(n.slice(1)) }; });
     const order = [...new Set(info.map(i => i.why))];
     assert.equal(info.filter((x, i) => i && x.why !== info[i - 1].why).length, order.length - 1, "each reason is one block");
     info.forEach((x, i) => { if (i && x.why === info[i - 1].why) assert.ok(x.price >= info[i - 1].price); });
@@ -154,20 +155,80 @@ test("German cards are matched by their German name", () => {
     const c = addCard(s, s.ctx.CL_DATA.items.upgrade_containment.name.de); ticks(s); assert.ok(c.mark().visible);
 });
 
-test("item test: logs filled slots once, never reveals hidden ones, stays off by default", () => {
-    const s = setup({ friendly: [1], enemy: six }); s.ctx.CL_DATA.meta.debugItems = false;
-    const card = s.teams.TeamEnemy.kids[0].kids[0];
-    const row = new P("Panel", new P("Panel", new P("Panel", new P("Panel", card, "PlayerModsContainer"), "mod_universal"), "ModIconsContainer"));
-    const slot = (id, hidden, visible) => { const i = new P("CitadelModIcon", row, id); i.visible = visible; i.itemname = "secret_" + id; new P("Panel", i, "ItemHidden").visible = hidden; new P("Image", i, "ModIconImage").src = "img_" + id; };
-    slot("a", false, true); slot("b", true, true); slot("c", false, false);
-    s.ctx.clProbeLoop(); s.ctx.clProbeLoop();
-    const log = s.msgs.filter(m => /ITEMTEST/.test(m)).join("\n");
-    assert.match(log, /2 filled slots/); assert.match(log, /itemname=secret_a/); assert.match(log, /src=img_a/);
-    assert.match(log, / b on-screen HIDDEN/); assert.ok(!/secret_b|img_b|secret_c/.test(log)); assert.equal(log.match(/filled slots/g).length, 1); noErrors(s);
+// Gives the i-th enemy a set of items, as [slot key in CL_DATA.live.slots, extra classes].
+const giveItems = (s, i, slots, team = "TeamEnemy") => {
+    const card = s.teams[team].kids[0].kids[i]; card.kids = card.kids.filter(k => k.id !== "PlayerModsContainer");
+    const column = new P("Panel", new P("Panel", new P("Panel", new P("Panel", card, "PlayerModsContainer"), "mod_universal"), "ModIconsContainer"), "");
+    return slots.map(([key, ...extra]) => {
+        const [kind, tier, css] = key.split("|"), icon = new P("CitadelModIcon", column, "ModIcon"), box = new P("Panel", icon, "modIconContainer");
+        for (const c of [{ weapon: "isWeapon", vitality: "isArmor", spirit: "isTech" }[kind], "isTier" + tier, css, ...extra]) if (c) box.cls.add(c);
+        new P("Panel", icon, "ItemHidden").visible = false; return icon;
+    });
+};
+const slotOf = (s, name) => [Object.entries(s.ctx.CL_DATA.live.slots).find(([, v]) => v.items.some(k => s.ctx.CL_DATA.live.names[k].en === name))[0]];
+const rowOf = (s, name) => s.root().FindChildTraverse("CounterlensList").kids.find(r => r.texts()[0] === name);
+const reopen = s => { s.shop.visible = false; s.tick(); s.shop.visible = true; s.tick(); };
+test("enemy items: melee items on a melee hero raise the melee answer and say why", () => {
+    const s = setup({ friendly: [1], enemy: [all.hero_atlas, all.hero_haze] });
+    const place = () => s.root().FindChildTraverse("CounterlensList").kids.findIndex(r => r.texts()[0] === "Rebuttal"), before = place();
+    giveItems(s, 0, [slotOf(s, "Melee Charge"), slotOf(s, "Crushing Fists")]); reopen(s); noErrors(s);
+    assert.ok(place() >= 0 && (before < 0 || place() < before));
+    assert.deepEqual(rowOf(s, "Rebuttal").texts().slice(1, 3), ["800", "Punishes melee: Crushing Fists"]);
+    assert.deepEqual(rowOf(s, "Rebuttal").kids.filter(k => k.img && /^1px/.test(k.style.border)).map(k => /atlas|bull/.test(k.img)), [true], "only the hero it is about is framed");
+    rowOf(s, "Rebuttal").ev.onmouseover(); assert.match(s.events.at(-1)[2], /Abrams: .* · Abrams has Crushing Fists and Melee Charge/);
+    giveItems(s, 0, []); reopen(s); assert.equal(place(), before, "sold again");
 });
-test("item test: a failure stops only the test", () => {
-    const s = setup({ friendly: [1], enemy: six }); s.teams.TeamEnemy.parent.FindChild = () => { throw new Error("x"); };
-    s.ctx.clProbeLoop(); assert.ok(s.msgs.some(m => /ITEMTEST stopped/.test(m)));
+test("enemy items and abilities multiply", () => {
+    const s = setup({ friendly: [1], enemy: six }), heal = [slotOf(s, "Infuser")[0], slotOf(s, "Healing Rite")[0]];
+    const v = hero => s.ctx.clLiveAnswers(hero, heal).upgrade_healbane?.v ?? 0;
+    assert.ok(v("hero_nurse") > 1.5 * v("hero_gigawatt"), v("hero_nurse") + " " + v("hero_gigawatt"));
+    const one = s.ctx.clLiveThreats("hero_haze", slotOf(s, "Rapid Rounds")).gun?.v ?? 0, big = s.ctx.clLiveThreats("hero_haze", slotOf(s, "Glass Cannon")).gun.v;
+    assert.ok(big > one, "expensive items count more"); noErrors(s);
+});
+test("enemy items: hidden, invisible, unowned, unclear and own items are never used", () => {
+    const s = setup({ friendly: [all.hero_lash], enemy: [all.hero_atlas] }), k = slotOf(s, "Crushing Fists")[0];
+    const [q, gone, label] = giveItems(s, 0, [[k, "isHidden"], [k], [k], [k, "unowned"], [k, "ricochet"], ["weapon|5|x"]]);
+    gone.visible = false; label.FindChildTraverse("ItemHidden").visible = true; giveItems(s, 0, [[k]], "TeamFriendly");
+    assert.deepEqual({ ...s.ctx.clReadOwned(["hero_atlas"]) }.hero_atlas.length, 0); reopen(s);
+    assert.ok(!s.msgs.some(m => /items hero/.test(m))); assert.ok(!s.root().texts().some(t => /Crushing Fists$/.test(t) && /:/.test(t))); noErrors(s);
+});
+test("items that look the same are named together and use only what they share", () => {
+    const s = setup({ friendly: [1], enemy: [all.hero_haze] }), key = slotOf(s, "Titanic Magazine")[0];
+    assert.match(s.ctx.clOwnedText("hero_haze", [key]), /^Haze has (Split Shot or Titanic Magazine|Titanic Magazine or Split Shot)$/);
+    for (const [k, slot] of Object.entries(s.ctx.CL_DATA.live.slots)) if (slot.items.length > 1) assert.ok(Object.values(slot.t).every(v => v > 0 && v <= 1), k);
+});
+test("a purchase does not redraw the list while it is being read", () => {
+    const s = setup({ friendly: [1], enemy: [all.hero_atlas] }); let hover = true; s.root().BHasHoverStyle = () => hover;
+    giveItems(s, 0, [slotOf(s, "Crushing Fists")]); ticks(s, 20); assert.ok(!s.root().texts().some(t => /: Crushing Fists$/.test(t)));
+    hover = false; ticks(s, 20); assert.ok(s.root().texts().some(t => /: Crushing Fists$/.test(t))); noErrors(s);
+});
+test("a failure while reading items leaves the normal list", () => {
+    const s = setup({ friendly: [1], enemy: [all.hero_atlas] }), [i] = giveItems(s, 0, [slotOf(s, "Crushing Fists")]);
+    i.FindChildTraverse = () => { throw new Error("boom"); }; ticks(s, 40);
+    assert.equal(s.msgs.filter(m => /boom/.test(m)).length, 1); assert.ok(s.root().FindChildTraverse("CounterlensList").kids.length > 5);
+});
+test("bought items leave the list, the count and the shop frames, and come back when sold", () => {
+    const s = setup({ friendly: [1], enemy: six }), c = addCard(s, "Slowing Hex", "canAffordMod"), count = () => s.button().texts()[1]; ticks(s);
+    const n = parseInt(count()); assert.ok(rowOf(s, "Slowing Hex")); assert.ok(c.mark().visible);
+    s.root().BHasHoverStyle = () => true;   // a purchase of your own shows at once
+    giveItems(s, 0, [slotOf(s, "Slowing Hex")], "TeamFriendly"); ticks(s, 20);
+    assert.equal(rowOf(s, "Slowing Hex"), undefined); assert.equal(parseInt(count()), n - 1); assert.equal(c.mark().visible, false);
+    giveItems(s, 0, [], "TeamFriendly"); ticks(s, 20); assert.ok(rowOf(s, "Slowing Hex")); assert.ok(c.mark().visible); noErrors(s);
+});
+test("bought items: parts of a bigger item go too, lookalikes only when the shop card says so", () => {
+    const s = setup({ friendly: [1], enemy: six }), L = s.ctx.CL_DATA.live, unique = k => Object.entries(L.slots).find(([, v]) => v.items.length === 1 && v.items[0] === k);
+    const big = Object.keys(L.parts).find(k => unique(k) && L.parts[k].length), bought = () => Object.keys(s.ctx.clReadBought(s.shop));
+    giveItems(s, 0, [[unique(big)[0]]], "TeamFriendly"); assert.deepEqual(bought().sort(), [big, ...L.parts[big]].sort());
+    giveItems(s, 0, [slotOf(s, "Spellbreaker")], "TeamFriendly"); assert.deepEqual(bought(), []);
+    addCard(s, "Indomitable"); const c = addCard(s, "Spellbreaker", "owned"); assert.ok(bought().includes("upgrade_spellbreaker") && !bought().includes("upgrade_auto_cleanse"));
+    c.card.cls.delete("owned"); c.card.cls.add("usedAsComponent"); assert.ok(bought().includes("upgrade_spellbreaker"));
+    giveItems(s, 0, [], "TeamFriendly"); giveItems(s, 0, [slotOf(s, "Slowing Hex")], "TeamEnemy"); c.card.cls.clear(); assert.deepEqual(bought(), [], "enemy items are not yours"); noErrors(s);
+});
+test("German enemy item text", () => {
+    const s = setup({ friendly: [1], enemy: [all.hero_atlas], lang: "german" });
+    giveItems(s, 0, [slotOf(s, "Melee Charge"), slotOf(s, "Crushing Fists")]); reopen(s); noErrors(s);
+    assert.ok(!s.root().texts().some(t => /#|undefined/.test(t)));
+    s.root().FindChildTraverse("CounterlensList").kids.forEach(r => r.ev.onmouseover()); assert.ok(s.events.some(e => / · Abrams hat .+ und /.test(e[2])));
 });
 
 test("clicking our panels never takes the key focus from the shop", () => {

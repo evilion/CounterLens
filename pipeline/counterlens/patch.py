@@ -32,9 +32,11 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     L + "citadel_hud_top_bar_player.xml": ('id="HeroBadge"',),
     L + "hud.xml": ('id="CitadelHudHeroShop"', 'id="CitadelHudQuickbuy"'),
 }
-# Only the Counters button and the shop highlights need these; the list works without them.
+# Only the Counters button, the shop highlights and the enemies' items need these; the list works without them.
 OPTIONAL: dict[str, tuple[str, ...]] = {
     L + "hud_quickbuy.xml": ('id="QuickbuyShopSummary"', "CitadelQuickbuyToggleShopQueue", "gQuickbuyShopShowQueue"),
+    L + "citadel_mods_purchased_panel.xml": ('id="ModIconsContainer"',),
+    L + "citadel_shop_mod_icon.xml": ('id="modIconContainer"', 'id="ItemHidden"'),
     L + "citadel_shop_mod_view.xml": ('class="modName"', 'class="mod_view"', 'id="background"'),
 }
 

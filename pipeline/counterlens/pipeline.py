@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import config, generate, guides, mechanics, overrides, rules, scoring, stats, vdata_extract
+from . import config, generate, guides, live, mechanics, overrides, rules, scoring, stats, vdata_extract
 
 
 @dataclass
@@ -45,7 +45,6 @@ def run(
     stats_data: dict[str, Any] | None,
     s: config.Scoring = config.SCORING,
     generated: str | None = None,
-    debug_items: bool = False,
 ) -> UpdateResult:
     warnings: list[str] = []
     g = guides.load_guides(data_dir / "guides", data_dir / "aliases.json", gamedata)
@@ -79,9 +78,7 @@ def run(
             "stats": (stats_data or {}).get("params"),
         }
     }
-    if debug_items:
-        meta["debugItems"] = True   # the mod logs the enemies' item slots
-    size = generate.write(out, gamedata, counters, meta, generated)
+    size = generate.write(out, gamedata, counters, meta, generated, live.payload(gamedata, categories))
     n = sum(1 for items in counters.values() for c in items.values() if c.w >= generate.MIN_W)
     bare = sorted(h["name"]["en"] for k, h in gamedata["heroes"].items()
                   if not any(c.w >= generate.MIN_W for c in counters.get(k, {}).values()))

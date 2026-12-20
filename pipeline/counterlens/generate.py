@@ -16,7 +16,8 @@ SIZE_LIMIT = 200 * 1024
 
 
 def build_payload(
-    gamedata: dict[str, Any], counters: dict[str, dict[str, Counter]], meta: dict[str, Any]
+    gamedata: dict[str, Any], counters: dict[str, dict[str, Counter]], meta: dict[str, Any],
+    live: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     used_items: set[str] = set()
     used_abilities: set[str] = set()
@@ -39,6 +40,7 @@ def build_payload(
             lst.append(entry)
         out_counters[hero] = lst
 
+    used_items.update((live or {}).get("answers", {}))   # the mod may add these during a match
     ability_names: dict[str, Any] = {}
     for h in gamedata["heroes"].values():
         for a in h["abilities"]:
@@ -56,6 +58,7 @@ def build_payload(
         },
         "abilities": dict(sorted(ability_names.items())),
         "counters": out_counters,
+        "live": live or {},
     }
 
 
@@ -69,9 +72,9 @@ def render(payload: dict[str, Any], generated: str) -> str:
 
 
 def write(path: Path, gamedata: dict[str, Any], counters: dict[str, dict[str, Counter]], meta: dict[str, Any],
-          generated: str | None = None) -> int:
+          generated: str | None = None, live: dict[str, Any] | None = None) -> int:
     generated = generated or datetime.now(timezone.utc).isoformat(timespec="seconds")
-    text = render(build_payload(gamedata, counters, meta), generated)
+    text = render(build_payload(gamedata, counters, meta, live), generated)
     size = len(text.encode("utf-8"))
     if size > SIZE_LIMIT:
         raise ValueError(f"counterlens_data.js would be {size} bytes (> {SIZE_LIMIT})")

@@ -159,9 +159,19 @@ Valve zeigt dort **nur Gegner** und pro Held jede betroffene Fähigkeit als eige
 - ✅ Fähigkeitstexte enthalten Schlüsselwörter (`{g:citadel_inline_attribute:'Stun'}`), nützlich, wenn keine Dauer angegeben ist (z. B. Singularity).
 - `effects.py` (Bedrohungen je Held) + `rules.py` (Item-Rolle × Bedrohung). Standardmäßig aus (`w_rules = 0`). Gewichte **nicht** an die Guides anpassen, das wäre indirektes Kopieren. Messung: `counterlens compare`.
 - ⚠ Ergebnis noch nicht klar besser als dieselben 10 Items für jeden Helden. Die Winrate-Statistik bestätigt weder Regeln noch Guides.
-- ⚠ Gegner-Items: Top-Bar-Karten haben `#PlayerModsContainer` → `CitadelModIcon #ModIconN` mit `#ItemHidden` („?“). Ob das Item per Script lesbar ist, klärt `counterlens update --debug-items` (Log-Zeilen `ITEMTEST`). Als „?“ gezeigte Items nie auswerten.
+- ✅ Gegner-Items sind lesbar, siehe unten.
 
 ## Tastaturfokus im Shop (2026-12-17)
 
 - ✅ Der Shop schließt über `oncancel="CitadelExitUpgradeShop();"` auf `CitadelHudHeroShop`, also nur, solange er den Tastaturfokus hat. Unsere Panels hängen unter `#CitadelHudQuickbuy` (neben dem Shop); ein Klick darauf nahm ihm den Fokus → Shop ließ sich nicht mehr schließen.
 - Korrektur: `SetDisableFocusOnMouseDown(true)` auf allen eigenen Panels, dazu `clKeepShopFocus()` als Absicherung. ✅ Ingame bestätigt (2026-12-19).
+
+## Gegner-Items aus der Top-Bar (2026-12-19)
+
+- ✅ Karte → `#PlayerModsContainer` → `CitadelModsPurchasedPanel` → `#ModIconsContainer` → Spalten → `CitadelModIcon`. Kein Item-Name als Eigenschaft, aber Stil-Klassen auf `#modIconContainer`: `isWeapon`/`isArmor`/`isTech`, `isTier1`–`4` und `m_strCSSClass` aus `abilities.vdata`.
+- ✅ Ingame geprüft: eigene Items (3 von 3) und 12 Items einer gegnerischen Vindicta, vom Nutzer bestätigt.
+- 137 von 156 Shop-Items sind so eindeutig, 3 weitere über „kein Bild-Label in Kategorie und Stufe“. 16 nur als Gruppe (z. B. Split Shot/Titanic Magazine): dann zählt nur, was alle in der Gruppe gemeinsam haben.
+- Als „?“ gezeigte Items (`#ItemHidden`, Klasse `isHidden`) werden nie ausgewertet. Mehrdeutige Klassen → Item wird ignoriert.
+- `live.py`: Wirkung je Item aus Valves Eigenschaftsnamen (z. B. `BonusMeleeDamagePercent`), gewichtet nach Stufe. `counterlens.js` multipliziert sie mit den Fähigkeiten des Helden (`effects.py`). Gewichte nach Mechanik gesetzt, nicht an Guides angepasst.
+- ✅ Im Match mit sechs Gegnern gelaufen (2026-12-20), ohne Fehler im Log.
+- Gekaufte eigene Items (und darin verbaute) verschwinden aus der Liste: eigene Top-Bar-Karte, bei gleich aussehenden Items die Klassen `owned`/`usedAsComponent` der Shop-Karte. ⚠ Ingame noch zu prüfen, ebenso die kürzeren Begründungen.
