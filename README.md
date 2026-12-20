@@ -4,7 +4,19 @@ Deadlock HUD mod: shows which shop items counter the current enemy team, why, an
 
 It adds a counter list under the shop's Quick Buy button, a Counters button next to it, and coloured frames with the enemy count on the shop's own item cards. The list also reacts to what the enemies have bought and to the health and resists on the game's own scoreboard, as far as the HUD shows them: a gun build brings bullet defence, high bullet resist brings the items that lower it. Two buttons switch the order and between all, offensive and defensive items. Technical notes (in German): `docs/findings.md`.
 
-## Setup (Linux)
+## Install
+
+1. Download `counterlens-v….zip` from the [latest release](https://github.com/evilion/CounterLens/releases/latest).
+2. Close Deadlock and add the zip as a local mod in [Deadlock Mod Manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager). Keep only one CounterLens version active.
+3. Start the game and open the shop during a match. The list is under Quick Buy.
+
+Open the scoreboard now and then: the mod takes the enemies' health and resists from there.
+
+**Your own lists (optional):** download `CounterLens-editor.html` from the same release and open it in a browser. It works offline. Change the lists, click "Save mod" and install the saved zip instead of the original.
+
+After a Deadlock patch the mod may need a new version. If the game has problems, switch CounterLens off first.
+
+## Build it yourself (Linux)
 
 Needs Python 3.12+, Node (tests), Go 1.27+ (compiles the Panorama files via [modlock](https://github.com/cravvnn/modlock)) and [Source2Viewer-CLI](https://github.com/ValveResourceFormat/ValveResourceFormat) in `PATH`, in `~/.local/opt/source2viewer/`, or set as `COUNTERLENS_S2V`.
 
