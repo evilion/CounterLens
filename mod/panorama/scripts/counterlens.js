@@ -1,5 +1,5 @@
 // Counterlens runtime: lists counter items for the current enemy team below the Quick Buy button.
-// Read-only: no buying, no clicks on game panels, no network. Data comes from counterlens_data.js (CL_DATA),
+// Never buys: a click on a row only opens the item's shop page (Valve's own tab event) and highlights its card. No network. Data comes from counterlens_data.js (CL_DATA),
 // changed by the player's own picks in counterlens_picks.js (CL_PICKS, written by the editor).
 // Styles are set inline because the panel lives inside another layout (CitadelHudQuickbuy).
 "use strict";
@@ -14,6 +14,10 @@ var CL_CONFIG = {
     enemyEvery: 10,      // re-read the enemy heroes every 10th check (~0.5 s)
     highlight: true,     // mark counter items on the shop's own cards
     frameFrom: 4,        // shop cards: frame from this many countered enemies on, below that only the number
+    cardIcon: 18,        // shop cards: size of the countered heroes' icons; 0 = number only
+    cardIconUp: 36,      // from the card's bottom (114 px high): between picture and name, which starts at about 81 px
+    cardWidth: 76,       // Valve's CitadelShopMod; more icons than fit side by side overlap
+    copyScale: 1.25,     // Valve's enlarged copy of a hovered card (citadel_tooltip_mod_hover)
     highlightEvery: 4,   // re-check the cards every 4th check (~0.2 s)
     liveMin: 0.2,        // enemy items must matter at least this much to change the list
     liveHit: 0.45,       // and this much to count a hero in ×N who isn't countered by that item anyway
@@ -35,8 +39,8 @@ var CL_TIERS = [
 ];
 
 var CL_TEXT = {
-    en: { title: "Counters", button: "Counters", items: "items", show: { all: "All", offence: "Offence", defence: "Defence" }, sort: { reason: "A–Z, price", strongest: "Most enemies", threat: "Biggest threat" }, none: "Waiting for enemy heroes", pick: "Your pick", bullet: "% bullet resist", spirit: "% spirit resist", health: " health", build: { gun: "gun build", spirit: "spirit build" }, has: "has", and: "and", or: "or" },
-    de: { title: "Konter", button: "Konter", items: "Items", show: { all: "Alle", offence: "Offensiv", defence: "Defensiv" }, sort: { reason: "A–Z, Preis", strongest: "Meiste Gegner", threat: "Größte Gefahr" }, none: "Warte auf gegnerische Helden", pick: "Eigene Wahl", bullet: " % Kugelresistenz", spirit: " % Spirit-Resistenz", health: " Leben", build: { gun: "Waffen-Build", spirit: "Spirit-Build" }, has: "hat", and: "und", or: "oder" }
+    en: { title: "Counters", button: "Counters", items: "items", show: { all: "All", offence: "Offence", defence: "Defence" }, sort: { reason: "A–Z, price", strongest: "Most enemies", threat: "Biggest threat" }, none: "Waiting for enemy heroes", pick: "Your pick", go: "Click: show in the shop", bullet: "% bullet resist", spirit: "% spirit resist", health: " health", build: { gun: "gun build", spirit: "spirit build" }, has: "has", and: "and", or: "or" },
+    de: { title: "Konter", button: "Konter", items: "Items", show: { all: "Alle", offence: "Offensiv", defence: "Defensiv" }, sort: { reason: "A–Z, Preis", strongest: "Meiste Gegner", threat: "Größte Gefahr" }, none: "Warte auf gegnerische Helden", pick: "Eigene Wahl", go: "Klick: im Shop zeigen", bullet: " % Kugelresistenz", spirit: " % Spirit-Resistenz", health: " Leben", build: { gun: "Waffen-Build", spirit: "Spirit-Build" }, has: "hat", and: "und", or: "oder" }
 };
 
 var CL_SORTS = ["strongest", "threat", "reason"];   // order of the sort button
@@ -44,7 +48,7 @@ var CL_SHOWS = ["all", "offence", "defence"];            // order of the button 
 
 var CL_STATE = { root: null, button: null, sig: null, open: true, sort: "strongest", show: "all", errors: 0,
     shop: null, quickbuy: null, shopOpen: false, shopFocus: false, switching: false, ticks: 0,
-    counts: {}, highlightFailed: false, owned: {}, liveFailed: false, stats: {}, statsFailed: false, off: {}, itemSig: "", bought: {}, boughtSig: "" };
+    cards: {}, cardTip: false, jump: 0, buildTried: false, flash: null, copy: null, marked: [], grown: null, highlightFailed: false, owned: {}, liveFailed: false, stats: {}, statsFailed: false, off: {}, itemSig: "", bought: {}, boughtSig: "" };
 
 // Own picks: weight of each strength. "off" hides the item for that hero. "*" = every hero, unless the hero has its own entry.
 var CL_PICK_W = { strong: 1.5, normal: 0.8, weak: 0.3 };
@@ -52,7 +56,10 @@ var CL_PICK_W = { strong: 1.5, normal: 0.8, weak: 0.3 };
 function clMsg(msg) { $.Msg("[CL] " + msg); }
 
 function clApplyPicks(picks) {
-    var all = (picks && picks.heroes) || {}, n = 0;
+    var all = (picks && picks.heroes) || {}, n = 0, known = {};   // item -> what it does, as our own list says for other heroes
+    Object.keys(CL_DATA.counters).forEach(function (hero) {
+        CL_DATA.counters[hero].forEach(function (c) { known[c.item] = known[c.item] || c.why; });
+    });
     Object.keys(CL_DATA.counters).forEach(function (hero) {
         var mine = {}, list = CL_DATA.counters[hero], off = CL_STATE.off[hero] = {};
         [all["*"], all[hero]].forEach(function (p) { Object.keys(p || {}).forEach(function (item) { mine[item] = p[item]; }); });
@@ -62,7 +69,7 @@ function clApplyPicks(picks) {
             n++;
             if (level === "off") { off[item] = true; list = list.filter(function (c) { return c.item !== item; }); return; }
             var c = list.filter(function (x) { return x.item === item; })[0];
-            if (!c) list.push(c = { item: item, why: role ? CL_DATA.live.roles[role].label : { en: CL_TEXT.en.pick, de: CL_TEXT.de.pick } });
+            if (!c) list.push(c = { item: item, why: role ? CL_DATA.live.roles[role].label : known[item] || { en: CL_TEXT.en.pick, de: CL_TEXT.de.pick } });
             c.w = CL_PICK_W[level];
             c.mine = true;
         });
@@ -446,9 +453,10 @@ function clIcon(parent, path, size, style) {
     return img;
 }
 
-function clTooltip(row) {
+// The reasons for every countered hero, or only for one.
+function clTooltip(row, hero) {
     var lang = clLang();
-    return row.hits.map(function (h) {
+    return row.hits.filter(function (h) { return !hero || h.hero === hero; }).map(function (h) {
         var line = clName(h.hero, CL_DATA.heroes[h.hero].name) + ": " + h.why[lang];
         var abilities = h.abilities.map(function (a) { return clName(a, CL_DATA.abilities[a] || {}); });
         if (abilities.length) line += " (" + abilities.join(", ") + ")";
@@ -488,9 +496,101 @@ function clRenderRow(parent, row) {
     });
     p.hittest = true;
     p.hittestchildren = false;
-    p.SetPanelEvent("onmouseover", function () { $.DispatchEvent("UIShowTextTooltip", p, clTooltip(row)); });
+    p.SetPanelEvent("onmouseover", function () { $.DispatchEvent("UIShowTextTooltip", p, clTooltip(row) + "<br><br>" + CL_TEXT[clLang()].go); });
     p.SetPanelEvent("onmouseout", function () { $.DispatchEvent("UIHideTextTooltip"); });
-    p.SetPanelEvent("onactivate", clKeepShopFocus);
+    p.SetPanelEvent("onactivate", function () {
+        clKeepShopFocus();
+        clJump(row.item);
+    });
+}
+
+// The shop's pages: the class the shop has while one is open, the panel with its cards (the three categories share one),
+// Valve's name for the tab, and its button.
+var CL_BUILD = { cls: "showingFavorites", page: "ShopModsSelectedBuild", tab: "EShopTab_Build", nav: "FavoritesNav" };
+var CL_TABS = {
+    weapon: { cls: "showingWeapon", page: "ShopModsFiltered", tab: "EShopTab_Weapon", nav: "WeaponNav" },
+    spirit: { cls: "showingTech", page: "ShopModsFiltered", tab: "EShopTab_Spirit", nav: "TechNav" },
+    vitality: { cls: "showingArmor", page: "ShopModsFiltered", tab: "EShopTab_Vitality", nav: "ArmorNav" }
+};
+
+// The item's card on a page (without a name: any card), or null. Pages keep their cards while they are closed.
+function clFindCard(shop, tab, name) {
+    var page = shop.FindChildTraverse(tab.page), labels = page ? page.FindChildrenWithClassTraverse("modName") : [];
+    for (var i = 0; i < labels.length; i++) {
+        var text = clNormName(labels[i].text);
+        if (name ? text !== name : !text || text.charAt(0) === "{") continue;   // "{s:mod_name}" = not filled in yet
+        var card = labels[i];
+        while (card && !card.BHasClass("mod_view")) card = card.GetParent();
+        for (var p = card; p && p !== page && p.visible;) p = p.GetParent();   // the game hides cards it doesn't use
+        if (card && p === page) return card;
+    }
+    return null;
+}
+
+// Two ways to open a page; the caller checks whether it worked.
+function clOpenTab(shop, tab, attempt) {
+    if (attempt === 0) { $.DispatchEvent("CitadelSelectShopTab", tab.tab); return; }
+    var nav = shop.FindChildTraverse(tab.nav);
+    if (nav) $.DispatchEvent("Activated", nav, "mouse");
+}
+
+// Shows an item in the shop: in the player's build if it is there, else on its category's page.
+// The game fills the build page only when it is first opened, so until then it has to be opened to look.
+function clJump(item) {
+    var id = ++CL_STATE.jump, data = CL_DATA.items[item], name = clNormName(clName(item, data.name)), tab = null, attempt = 0, waits = 0;
+    function step() {
+        var shop = CL_STATE.shop;
+        if (id !== CL_STATE.jump || !clAlive(shop) || !CL_STATE.shopOpen) return;   // a newer click, or the shop was closed
+        try {
+            if (!tab) {
+                var unknown = !CL_STATE.buildTried && !clFindCard(shop, CL_BUILD);
+                tab = unknown || clFindCard(shop, CL_BUILD, name) ? CL_BUILD : CL_TABS[data.slot];
+            }
+            if (shop.BHasClass(tab.cls)) {
+                var card = clFindCard(shop, tab, name);
+                if (card) { clFlash(card); return; }
+                // Its cards may still be loading. A build that has some is given a moment for the rest; there may be no build at all.
+                if (++waits > (tab === CL_BUILD ? clFindCard(shop, tab) ? 3 : 8 : 10)) {
+                    if (tab !== CL_BUILD) { clMsg("jump: no card for " + item); return; }
+                    CL_STATE.buildTried = true;
+                    tab = CL_TABS[data.slot];
+                    attempt = waits = 0;
+                }
+            } else if (attempt > 1) {
+                clMsg("jump: could not open " + tab.tab);
+                if (tab !== CL_BUILD) return;
+                tab = CL_TABS[data.slot];
+                attempt = 0;
+            } else {
+                try { clOpenTab(shop, tab, attempt); } catch (e) { clMsg("jump: way " + attempt + " failed: " + e); }
+                attempt++;
+            }
+            $.Schedule(0.1, step);
+        } catch (e) {
+            clMsg("error: jump: " + e);
+        }
+    }
+    step();
+}
+
+// Scrolls to the card and lets a border blink on it. No box shadow: the game fills the whole panel with it.
+// Active items have round top corners, except where Valve puts the cart (left) or the build page's tier corner (right).
+function clFlash(card) {
+    if (clAlive(CL_STATE.flash)) CL_STATE.flash.DeleteAsync(0);
+    var round = card.BHasClass("isActiveItem"), left = round && !card.BHasClass("quickbuy"), right = round && !card.BAscendantHasClass("showingFavorites");
+    var frame = CL_STATE.flash = clMake("Panel", card, {
+        width: "100%", height: "100%", zIndex: "30", border: "3px solid #ffe27a",
+        borderRadius: (left ? "40px " : "2px ") + (right ? "40px" : "2px") + " 2px 2px"
+    }, "CounterlensFlash");
+    if (typeof card.ScrollParentToMakePanelFit === "function") card.ScrollParentToMakePanelFit(1, false);
+    var blinks = 8;
+    function blink() {
+        if (!clAlive(frame)) return;
+        if (!blinks--) { frame.DeleteAsync(0); return; }
+        frame.style.opacity = blinks % 2 ? "0.0" : "1.0";
+        $.Schedule(0.3, blink);
+    }
+    $.Schedule(0.6, blink);
 }
 
 function clQueueOpen(quickbuy) {
@@ -574,9 +674,9 @@ function clRender(root, enemies) {
     var rows = clFilter(clRank(enemies, CL_STATE.sort, CL_STATE.owned, CL_STATE.stats));   // the shop cards and the button follow it too
     root.RemoveAndDeleteChildren();
     clRenderButton(clFilter(clRank(enemies, "strongest", CL_STATE.owned, CL_STATE.stats)));
-    CL_STATE.counts = {};
+    CL_STATE.cards = {};   // localized item name -> row of the list
     rows.forEach(function (row) {
-        CL_STATE.counts[clNormName(clName(row.item, CL_DATA.items[row.item].name))] = row.hits.length;
+        CL_STATE.cards[clNormName(clName(row.item, CL_DATA.items[row.item].name))] = row;
     });
     var head = clMake("Panel", root, { width: "100%", height: "28px", paddingLeft: "8px", paddingRight: "8px", flowChildren: "right" });
     var title = clLabel(head, t.title, {
@@ -618,29 +718,63 @@ function clBuyable(card) {
 }
 
 // Like Valve's Quick Buy frame, the mark is part of the card, so it fades with a greyed-out card; only the glow is ours to drop.
-function clMarkCard(card, count) {
-    var mark = card.FindChild("CounterlensMark");
+// Clicks must reach the card (buy, queue): the mark ignores the mouse, and its hero icons only listen for hovering, never for clicks.
+// `copy`: the enlarged card the game lays over a hovered one. It only shows the marks; the mouse stays with the card below.
+function clMarkCard(card, name, copy) {
+    var row = CL_STATE.cards[name], heroes = row ? row.hits.map(function (h) { return h.hero; }) : [];
+    var mark = card.FindChild("CounterlensMark"), count = heroes.length;
     if (!count && !mark) return;
-    var buyable = clBuyable(card), look = count ? count + (buyable ? "" : "dim") : "";
+    var buyable = clBuyable(card), look = count ? name + "|" + heroes.join(",") + (buyable ? "" : "|dim") : "";
     if (mark && mark.GetAttributeString("look", "") === look) return;
     if (!mark) {
         mark = clMake("Panel", card, { width: "100%", height: "100%", zIndex: "20", borderRadius: "3px" }, "CounterlensMark");
-        mark.hittestchildren = false;
         clLabel(mark, "", {
-            horizontalAlign: "center", verticalAlign: "top", padding: "0px 4px", fontSize: "13px", fontWeight: "bold",
-            backgroundColor: "#171412e6", borderRadius: "0px 0px 3px 3px"
+            horizontalAlign: "left", verticalAlign: "top", marginTop: "20px", padding: "0px 3px", fontSize: "13px", fontWeight: "bold",
+            backgroundColor: "#171412e6", borderRadius: "0px 3px 3px 0px"
+        });
+        // Over the picture's lower edge. Not over the card's edge: the game cuts that off, and two-line names reach down there.
+        clMake("Panel", mark, {
+            horizontalAlign: "center", verticalAlign: "bottom", marginBottom: CL_CONFIG.cardIconUp + "px", flowChildren: "right"
         });
     }
     mark.SetAttributeString("look", look);
     mark.visible = !!count;
     var tier = count ? CL_TIERS[Math.min(count, CL_TIERS.length - 1)] : null;
     var framed = count >= CL_CONFIG.frameFrom;   // below that only the number
-    card.style.boxShadow = framed && buyable && tier.glow ? tier.glow : null;
+    if (!copy) clHideCardTip();
+    card.style.boxShadow = framed && buyable && tier.glow ? "hollow " + tier.glow : null;   // hollow: else it fills cards the game dims
     if (!tier) return;
     mark.style.border = (framed ? "2px solid " : "0px solid ") + tier.color;
     var label = mark.GetChild(0);
     label.text = "×" + count;
     label.style.color = tier.color;
+    clCardHeroes(mark.GetChild(1), name, heroes, copy);
+}
+
+// An icon that is redrawn or closed with the shop gets no "mouse out".
+function clHideCardTip() {
+    if (CL_STATE.cardTip) $.DispatchEvent("UIHideTextTooltip");
+    CL_STATE.cardTip = false;
+}
+
+function clCardHeroes(box, name, heroes, copy) {
+    box.RemoveAndDeleteChildren();
+    if (!CL_CONFIG.cardIcon) return;
+    var tooWide = heroes.length * CL_CONFIG.cardIcon - CL_CONFIG.cardWidth, shift = tooWide > 0 ? tooWide / (heroes.length - 1) : 0;
+    heroes.forEach(function (h, i) {
+        var icon = clIcon(box, CL_DATA.heroes[h].icon, CL_CONFIG.cardIcon, {
+            backgroundColor: "#171412", borderRadius: "3px", marginLeft: (i ? -shift.toFixed(1) : 0) + "px"
+        });
+        if (copy) return;
+        icon.hittest = true;
+        icon.SetPanelEvent("onmouseover", function () {
+            var row = CL_STATE.cards[name], text = row && clTooltip(row, h);   // looked up now: enemy items change the reasons
+            if (!text) return;
+            CL_STATE.cardTip = true;
+            $.DispatchEvent("UIShowTextTooltip", icon, text);
+        });
+        icon.SetPanelEvent("onmouseout", clHideCardTip);
+    });
 }
 
 // The shop's cards carry no item id, but their name label holds the localized item name.
@@ -648,15 +782,48 @@ function clMarkCard(card, count) {
 function clHighlight(shop, on) {
     if (!CL_CONFIG.highlight || CL_STATE.highlightFailed) return;
     try {
+        if (!clAlive(CL_STATE.copy)) {   // made by the game at the first hover, outside the shop
+            var top = shop;
+            while (top.GetParent()) top = top.GetParent();
+            CL_STATE.copy = top.FindChildTraverse("CitadelModHoverTooltip");
+            if (CL_STATE.copy) clMsg("hover copy found");
+        }
+        CL_STATE.marked = [];
         shop.FindChildrenWithClassTraverse("modName").forEach(function (label) {
             var card = label;
             while (card && !card.BHasClass("mod_view")) card = card.GetParent();
-            if (card) clMarkCard(card, on ? CL_STATE.counts[clNormName(label.text)] || 0 : 0);
+            if (!card) return;
+            clMarkCard(card, on ? clNormName(label.text) : "");
+            var mark = card.FindChild("CounterlensMark");
+            if (mark && mark.visible) CL_STATE.marked.push(card);
         });
     } catch (e) {
         CL_STATE.highlightFailed = true;   // the list itself keeps working
         clMsg("error: highlighting switched off: " + e + " " + (e && e.stack ? e.stack : ""));
     }
+}
+
+function clMarkCopy(on) {
+    if (!CL_CONFIG.highlight || CL_STATE.highlightFailed || !clAlive(CL_STATE.copy)) return;
+    try {
+        var card = CL_STATE.copy.FindChildTraverse("ModView"), label = card && card.FindChildrenWithClassTraverse("modName")[0];
+        if (label) clMarkCard(card, on ? clNormName(label.text) : "", true);
+        clFitHovered();
+    } catch (e) {
+        CL_STATE.highlightFailed = true;
+        clMsg("error: highlighting switched off: " + e + " " + (e && e.stack ? e.stack : ""));
+    }
+}
+
+// The copy only shows the icons, the mouse hits those of the card below it. So those grow to the copy's size, hidden behind it.
+function clFitHovered() {
+    var over = CL_STATE.marked.filter(function (c) { return clAlive(c) && c.BHasHoverStyle(); })[0] || null;
+    if (over === CL_STATE.grown) return;
+    [[CL_STATE.grown, "1.0"], [over, String(CL_CONFIG.copyScale)]].forEach(function (x) {
+        var mark = clAlive(x[0]) && x[0].FindChild("CounterlensMark");
+        if (mark) mark.style.preTransformScale2d = x[1];
+    });
+    CL_STATE.grown = over;
 }
 
 function clEnsureRoot(quickbuy) {
@@ -677,6 +844,7 @@ function clRefreshEnemies(root, justOpened) {
     var boughtSig = Object.keys(bought).sort().join(",");
     var sig = $.Language() + "|" + enemies.join(","), itemSig = JSON.stringify([owned, stats]);
     if (sig === CL_STATE.sig && boughtSig === CL_STATE.boughtSig && (itemSig === CL_STATE.itemSig || (!justOpened && clReading(root)))) return;
+    if (sig !== CL_STATE.sig) CL_STATE.buildTried = false;   // new match, new build
     if (sig !== CL_STATE.sig) clMsg("enemies: " + (enemies.join(", ") || "none yet"));
     enemies.forEach(function (h) {
         if (String(owned[h] || "") !== String(CL_STATE.owned[h] || "")) clMsg("items " + h + ": " + (owned[h] || []).join(", "));
@@ -730,12 +898,16 @@ function clUpdate() {
         CL_STATE.root.visible = show;
         if (!show) $.DispatchEvent("UIHideTextTooltip");
     }
-    if (!shopOpen) return;
+    if (!shopOpen) {
+        clHideCardTip();
+        return;
+    }
     var root = CL_STATE.root;
     CL_STATE.ticks++;
     if (justOpened || CL_STATE.sig === null || CL_STATE.ticks % CL_CONFIG.enemyEvery === 0) clRefreshEnemies(root, justOpened);
     // Stays on while the Quick Buy list is open; the Counters button switches list and highlights off together.
     if (justOpened || CL_STATE.ticks % CL_CONFIG.highlightEvery === 0) clHighlight(shop, CL_STATE.open);
+    clMarkCopy(CL_STATE.open);   // every time, so the marks don't blink when a card is hovered
 }
 
 function clSafeUpdate() {

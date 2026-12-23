@@ -107,7 +107,7 @@ test("button switches from the Quick Buy list to the counters", () => {
 test("only harmless UI events are ever dispatched", () => {
     const src = fs.readFileSync(path.join(dir, "counterlens.js"), "utf8");
     const names = new Set([...src.matchAll(/DispatchEvent\("(\w+)"/g)].map(m => m[1]));
-    assert.deepEqual([...names].sort(), ["CitadelQuickbuyToggleShopQueue", "UIHideTextTooltip", "UIShowTextTooltip"]);
+    assert.deepEqual([...names].sort(), ["Activated", "CitadelQuickbuyToggleShopQueue", "CitadelSelectShopTab", "UIHideTextTooltip", "UIShowTextTooltip"]);
 });
 test("sort button goes through most enemies, biggest threat and reason/price, and back", () => {
     for (const lang of ["english", "german"]) {
@@ -135,9 +135,101 @@ test("shop cards: number in the list's colour, frame and glow only from x4 on", 
     const s = setup({ friendly: [1], enemy: six }), [many, n4, row] = rowsBy(s, n => n >= 4), [few, n3] = rowsBy(s, n => n === 2 || n === 3);
     const a = addCard(s, many, "canAffordMod"), b = addCard(s, few, "canAffordMod"), other = addCard(s, "Monster Rounds", "canAffordMod"); ticks(s);
     assert.equal(a.mark().texts()[0], "×" + n4); assert.match(a.mark().style.border, /^2px/); assert.equal(a.mark().style.border.split(" ")[2], row.style.border.split(" ")[2]);
-    assert.equal(a.card.style.boxShadow, row.style.boxShadow); assert.equal(a.mark().hittest, false);
+    assert.equal(a.card.style.boxShadow, "hollow " + row.style.boxShadow); assert.equal(a.mark().hittest, false);
     assert.equal(b.mark().texts()[0], "×" + n3); assert.ok(b.mark().visible); assert.match(b.mark().style.border, /^0px/); assert.equal(b.card.style.boxShadow, null);
     assert.equal(other.mark(), null); noErrors(s);
+});
+test("shop cards: icons of exactly the countered heroes, also after the game reuses the card", () => {
+    const s = setup({ friendly: [1], enemy: six }), imgs = p => [...(p.img ? [p.img] : []), ...p.kids.flatMap(imgs)];
+    const [many, n4, row] = rowsBy(s, n => n >= 4), [few, n3, row3] = rowsBy(s, n => n === 2 || n === 3);
+    const c = addCard(s, many, "canAffordMod"), icons = () => imgs(c.mark()); ticks(s);
+    assert.equal(icons().length, n4); assert.deepEqual(icons(), imgs(row).slice(1)); 
+    const width = c.mark().kids[1].kids.reduce((w, i) => w + parseFloat(i.style.width) + parseFloat(i.style.marginLeft), 0); assert.ok(width <= 76.5, "one row, never wider than the card: " + width);
+    assert.equal(c.mark().kids[1].style.marginBottom, "36px");
+    const first = c.mark().kids[1].kids[0]; ticks(s); assert.equal(c.mark().kids[1].kids[0], first, "not redrawn without a change");
+    c.label.text = few; ticks(s); assert.equal(icons().length, n3); assert.deepEqual(icons(), imgs(row3).slice(1)); noErrors(s);
+});
+test("shop cards: hovering a hero icon says why for that hero only, clicks stay with the card", () => {
+    const s = setup({ friendly: [1], enemy: six }), [many, , row] = rowsBy(s, n => n >= 4), c = addCard(s, many, "canAffordMod"); ticks(s);
+    const icons = c.mark().kids[1].kids; row.ev.onmouseover(); const lines = s.events.at(-1)[2].split("<br>");
+    icons.forEach((icon, i) => {
+        icon.ev.onmouseover(); assert.deepEqual([s.events.at(-1)[0], s.events.at(-1)[1], s.events.at(-1)[2]], ["UIShowTextTooltip", icon, lines[i]]);
+        assert.equal(icon.hittest, true); assert.equal(icon.keepsFocus, true); assert.deepEqual(Object.keys(icon.ev).sort(), ["onmouseout", "onmouseover"]);
+        icon.ev.onmouseout(); assert.equal(s.events.at(-1)[0], "UIHideTextTooltip");
+    });
+    for (const p of [c.mark(), ...c.mark().kids]) assert.equal(p.hittest, false);
+    icons[0].ev.onmouseover(); s.shop.cls.delete("gShopOpen"); s.tick(); assert.equal(s.events.at(-1)[0], "UIHideTextTooltip", "never left open"); noErrors(s);
+});
+test("the enlarged copy of a hovered card shows the same marks and never touches mouse or tooltip", () => {
+    const s = setup({ friendly: [1], enemy: six }), [many, n4] = rowsBy(s, n => n >= 4), [few, n3] = rowsBy(s, n => n === 2 || n === 3), c = addCard(s, many, "canAffordMod"); ticks(s);
+    const top = c.mark().kids[1].kids[0]; top.ev.onmouseover(); const before = s.events.length;
+    const tip = new P("Panel", s.hud, "CitadelModHoverTooltip"), copy = addCard(s, many).card; s.shop.kids.pop(); tip.kids.push(copy); copy.parent = tip; copy.id = "ModView"; ticks(s);
+    const mark = copy.FindChild("CounterlensMark"), icons = () => mark.kids[1].kids;
+    assert.equal(mark.texts()[0], "×" + n4); assert.equal(icons().length, n4); assert.equal(s.events.length, before, "the open tooltip stays");
+    assert.ok(icons().every(i => i.hittest === false && !Object.keys(i.ev).length));
+    copy.FindChildrenWithClassTraverse("modName")[0].text = few; s.tick(); assert.equal(icons().length, n3, "follows at once"); noErrors(s);
+});
+test("the hovered card's icons grow to the size of the enlarged copy, and shrink back", () => {
+    const s = setup({ friendly: [1], enemy: six }), [x] = rowsBy(s, n => n >= 4), [y] = rowsBy(s, n => n === 2 || n === 3), a = addCard(s, x), b = addCard(s, y);
+    const size = c => c.mark().style.preTransformScale2d, hover = c => { for (const k of [a, b]) k.card.BHasHoverStyle = () => k === c; s.tick(); };
+    ticks(s); hover(a); assert.equal(size(a), undefined, "no copy, no change");
+    new P("Panel", s.hud, "CitadelModHoverTooltip"); hover(null); ticks(s);
+    hover(a); assert.equal(size(a), "1.25"); assert.equal(size(b), undefined);
+    hover(b); assert.equal(size(a), "1.0"); assert.equal(size(b), "1.25"); hover(null); assert.equal(size(b), "1.0"); noErrors(s);
+});
+// A shop with pages. `works`: which way of opening a page the fake game accepts.
+const pages = (s, open, works) => {
+    const tabs = { EShopTab_Build: "showingFavorites", FavoritesNav: "showingFavorites", EShopTab_Weapon: "showingWeapon", EShopTab_Spirit: "showingTech", EShopTab_Vitality: "showingArmor", WeaponNav: "showingWeapon", TechNav: "showingTech", ArmorNav: "showingArmor" };
+    const page = id => new P("Panel", s.shop, id), out = { build: page("ShopModsSelectedBuild"), list: page("ShopModsFiltered"), sent: [] };
+    for (const id of ["FavoritesNav", "WeaponNav", "TechNav", "ArmorNav"]) new P("Panel", s.shop, id);
+    s.shop.cls.add(open);
+    const old = s.ctx.$.DispatchEvent;
+    s.ctx.$.DispatchEvent = (e, a, ...rest) => {
+        old(e, a, ...rest); if (!["CitadelSelectShopTab", "Activated"].includes(e)) return;
+        out.sent.push([e, a.id || a]); if (e !== works) return;
+        Object.values(tabs).concat(open).forEach(c => s.shop.cls.delete(c)); s.shop.cls.add(tabs[a.id || a]);
+    };
+    out.card = (parent, name) => { const c = addCard(s, name, "canAffordMod").card; s.shop.kids.pop(); parent.kids.push(c); c.parent = parent; c.ScrollParentToMakePanelFit = () => { c.scrolled = true; }; return c; };
+    out.run = n => { for (let i = 0; i < n; i++) s.timers.splice(0).forEach(f => f()); };
+    out.click = name => rowOf(s, name).ev.onactivate();
+    return out;
+};
+const flashed = c => !!c.FindChild("CounterlensFlash");
+test("clicking a row opens the item's page and highlights its card, whichever way of switching works", () => {
+    for (const works of ["CitadelSelectShopTab", "Activated"]) {
+        const s = setup({ friendly: [1], enemy: six }), g = pages(s, "showingFavorites", works), c = g.card(g.list, "Slowing Hex"); g.card(g.build, "Monster Rounds");
+        g.click("Slowing Hex"); assert.ok(!flashed(c), "the page is still hidden"); g.run(3);
+        assert.ok(s.shop.BHasClass("showingTech")); assert.ok(flashed(c)); assert.ok(c.scrolled); const f = c.FindChild("CounterlensFlash").style; assert.match(f.border, /^3px/); assert.equal(f.boxShadow, undefined); assert.equal(f.backgroundColor, undefined); assert.equal(g.sent.at(-1)[0], works);
+        g.run(15); assert.ok(!flashed(c), "the frame goes away"); assert.equal(s.timers.length, 0); noErrors(s);
+    }
+});
+test("clicking a row prefers the build, from whichever page", () => {
+    for (const works of ["CitadelSelectShopTab", "Activated"]) for (const open of ["showingFavorites", "showingTech", "showingAllItems"]) {
+        const s = setup({ friendly: [1], enemy: six }), g = pages(s, open, works), inBuild = g.card(g.build, "Slowing Hex"), inList = g.card(g.list, "Slowing Hex");
+        g.click("Slowing Hex"); g.run(4); assert.ok(s.shop.BHasClass("showingFavorites")); assert.ok(flashed(inBuild)); assert.ok(!flashed(inList));
+        if (open === "showingFavorites") assert.deepEqual(g.sent, []); noErrors(s);
+    }
+});
+test("clicking a row opens a build that was never loaded to look, then goes on if the item isn't there", () => {
+    const start = (names, delay = 1) => {
+        const s = setup({ friendly: [1], enemy: six }), g = pages(s, "showingWeapon", "CitadelSelectShopTab"), inList = g.card(g.list, "Slowing Hex"); let cards = [];
+        g.click("Slowing Hex"); assert.ok(s.shop.BHasClass("showingFavorites")); assert.ok(!flashed(inList));
+        g.run(delay); cards = names.map(n => g.card(g.build, n)); return { s, g, inList, cards };
+    };
+    const has = start(["Monster Rounds", "Slowing Hex"]); has.g.run(2); assert.ok(flashed(has.cards[1])); assert.ok(has.s.shop.BHasClass("showingFavorites")); noErrors(has.s);
+    for (const names of [["Monster Rounds"], []]) {
+        const { s, g, inList } = start(names); g.run(12); assert.ok(s.shop.BHasClass("showingTech")); assert.ok(flashed(inList)); g.run(20);
+        g.sent.length = 0; g.click("Slowing Hex"); g.run(3); assert.deepEqual(g.sent, [], "looks only once"); assert.ok(flashed(inList)); noErrors(s);
+    }
+});
+test("clicking a row ignores hidden cards in the build", () => {
+    const s = setup({ friendly: [1], enemy: six }), g = pages(s, "showingFavorites", "CitadelSelectShopTab"), inBuild = g.card(g.build, "Slowing Hex"), inList = g.card(g.list, "Slowing Hex");
+    g.card(g.build, "Monster Rounds"); inBuild.visible = false; g.click("Slowing Hex"); g.run(4); assert.ok(s.shop.BHasClass("showingTech")); assert.ok(flashed(inList)); noErrors(s);
+});
+test("clicking a row gives up quietly if nothing works, and stops when the shop closes", () => {
+    const s = setup({ friendly: [1], enemy: six }), g = pages(s, "showingFavorites", "none"); g.card(g.build, "Monster Rounds");
+    g.click("Slowing Hex"); g.run(30); assert.equal(s.timers.length, 0); assert.equal(g.sent.length, 2); assert.ok(s.msgs.some(m => /could not open/.test(m)));
+    g.click("Slowing Hex"); s.shop.cls.delete("gShopOpen"); s.tick(); g.sent.length = 0; g.run(30); assert.deepEqual(g.sent, []); assert.equal(s.timers.length, 0); noErrors(s);
 });
 test("greyed-out cards keep the game's look: a plain frame, no glow, no colours of ours", () => {
     const s = setup({ friendly: [1], enemy: six }), [many] = rowsBy(s, n => n >= 4);
@@ -274,6 +366,10 @@ test("own picks: add, hide, change strength, and a hero's entry beats the one fo
     assert.ok(!has("hero_lash", first)); assert.equal(has("hero_lash", unused).w, 1.5); assert.equal(has("hero_lash", unused).why.en, "Your pick"); assert.ok(!has("hero_lash", "upgrade_gone"));
     assert.ok(!has("hero_abrams" in c ? "hero_abrams" : "hero_atlas", key("Healbane"))); assert.equal(has("hero_haze", key("Healbane")).w, 0.3);
     assert.ok(s.msgs.some(m => /own picks applied/.test(m)));
+});
+test("own picks say what the item does, not just that it was picked", () => {
+    const s = setup({ friendly: [1], enemy: six, picks: { hero_kelvin: { upgrade_target_stun: "normal" }, hero_haze: { upgrade_target_stun: "normal" } } });
+    for (const h of ["hero_kelvin", "hero_haze"]) assert.equal(s.ctx.CL_DATA.counters[h].find(c => c.item === "upgrade_target_stun").why.en, "Stuns", h);
 });
 test("hidden items don't come back through enemy items, broken picks are ignored", () => {
     const s = setup({ friendly: [0], enemy: [all.hero_atlas], picks: { "*": Object.fromEntries(Object.keys(setup({ friendly: [0], enemy: [0] }).ctx.CL_DATA.items).map(i => [i, "off"])) } });

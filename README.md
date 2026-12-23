@@ -1,8 +1,8 @@
 # CounterLens
 
-Deadlock HUD mod: shows which shop items counter the current enemy team, why, and how many enemies each item counters. Display only — it never buys or clicks anything and never goes online in game.
+Deadlock HUD mod: shows which shop items counter the current enemy team, why, and how many enemies each item counters. It never buys anything and never goes online in game; clicking an item in the list only shows it in the shop.
 
-It adds a counter list under the shop's Quick Buy button, a Counters button next to it, and coloured frames with the enemy count on the shop's own item cards. The list also reacts to what the enemies have bought and to the health and resists on the game's own scoreboard, as far as the HUD shows them: a gun build brings bullet defence, high bullet resist brings the items that lower it. Two buttons switch the order and between all, offensive and defensive items. Technical notes (in German): `docs/findings.md`.
+It adds a counter list under the shop's Quick Buy button, a Counters button next to it, and marks on the shop's own item cards: the enemy count, the icons of the heroes the item counters (hover one to see why) and a coloured frame from four enemies on. Click an item in the list to see it in the shop, in your build if it's there, else on its category page. The list also reacts to what the enemies have bought and to the health and resists on the game's own scoreboard, as far as the HUD shows them: a gun build brings bullet defence, high bullet resist brings the items that lower it. Two buttons switch the order and between all, offensive and defensive items. Technical notes (in German): `docs/findings.md`.
 
 ## Install
 

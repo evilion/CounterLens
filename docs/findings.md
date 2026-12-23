@@ -153,6 +153,15 @@ Valve zeigt dort **nur Gegner** und pro Held jede betroffene Fähigkeit als eige
 - ✅ Im Spiel bestätigt (Screenshots 2026-12-17, 3440×1440, Tab „Alle Items“): Farben und ×N stimmen mit der Liste überein; Counters aus → Karten wieder original. Liste, Knopf und Position passen auch bei 3440×1440.
 - Karten-Markierung nach Tester-Feedback (2026-12-20): Rahmen und Glow erst ab ×4, darunter nur die Zahl. Ausgegraute Karten (zu teuer, deaktiviert, eingeschränkt) behalten das Aussehen des Spiels; der Rahmen liegt in der Karte und verblasst mit ihr, wie Valves Quick-Buy-Rahmen (`#Outline`). Kein Glow dort: `box-shadow` füllt auch das Innere und scheint durch den halbtransparenten Inhalt. ⚠ Ingame noch zu prüfen.
 
+## Heldensymbole auf den Karten, Klick in der Liste (2026-12-23)
+
+- ✅ Karte 76×114 px. Belegt: Warenkorb oben links (20 px), Stufen-Ecke oben rechts (nur Build-Seite), Name ab etwa y = 81. Das Spiel schneidet alles ab, was über den Kartenrand ragt; deshalb liegen die Symbole zwischen Bild und Name.
+- ✅ Beim Hovern legt das Spiel eine Kopie der Karte darüber (`#CitadelModHoverTooltip` → `#ModView`, `ui-scale: 125%`, ohne Maus). Die Kopie bekommt dieselben Marken; die Symbole der echten Karte wachsen verdeckt mit, damit die Maus das sichtbare Symbol trifft.
+- ✅ Symbole mit `hittest` und nur `onmouseover`/`onmouseout`: Links- und Rechtsklick (Kaufen, Quick Buy) erreichen die Karte.
+- ✅ `box-shadow` füllt standardmäßig das Innere; `hollow` zeichnet nur außen.
+- ✅ Seite wechseln: `$.DispatchEvent("CitadelSelectShopTab", "EShopTab_…")`, sonst `Activated` auf dem Reiter; Kontrolle über die Klasse am Shop (`showingFavorites`, `showingWeapon`, `showingTech`, `showingArmor`). Welcher der beiden Wege im Spiel greift, ist nicht protokolliert.
+- ✅ Die Build-Seite hat erst Karten, wenn sie einmal offen war.
+
 ## Regeln aus den Spieldateien (2026-12-17)
 
 - ✅ `abilities.vdata` reicht für Wirkungsprofile: Eigenschaften wie `StunDuration`, `HealAmount`, `SlowPercent`, `CombatBarrier`, Schaden über `m_bIsAbilityDamageProperty`/CSS `tech_damage`, Upgrades in `m_vecAbilityUpgrades`. Nicht nach „STUN“ im ganzen Eintrag suchen: 173 von 176 Fähigkeiten erwähnen es nur als eigene Unterbrechung.
