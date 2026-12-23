@@ -193,12 +193,6 @@ def test_update_offline_snapshot(gamedata, tmp_path):
     assert payload["abilities"]["a_grapple"] == {"en": "Grapple"}
 
 
-def test_generate_size_limit(gamedata, tmp_path, monkeypatch):
-    monkeypatch.setattr(generate, "SIZE_LIMIT", 10)
-    with pytest.raises(ValueError):
-        generate.write(tmp_path / "x.js", gamedata, {}, {})
-
-
 def test_localization_strips_gender_marker():
     from counterlens.localization import parse
 

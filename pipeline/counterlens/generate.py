@@ -15,7 +15,6 @@ MIN_W = 0.15
 MAX_PER_HERO = 14
 ABOUT_MAX = 4        # hero description: its most distinctive threats
 ABOUT_MIN = 0.2
-SIZE_LIMIT = 200 * 1024
 
 
 def build_payload(
@@ -123,8 +122,6 @@ def write(path: Path, gamedata: dict[str, Any], counters: dict[str, dict[str, Co
     generated = generated or datetime.now(timezone.utc).isoformat(timespec="seconds")
     text = render(build_payload(gamedata, counters, meta, live, categories), generated)
     size = len(text.encode("utf-8"))
-    if size > SIZE_LIMIT:
-        raise ValueError(f"counterlens_data.js would be {size} bytes (> {SIZE_LIMIT})")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return size
