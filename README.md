@@ -6,7 +6,7 @@ It adds a counter list under the shop's Quick Buy button, a Counters button next
 
 ## Install
 
-1. Download `counterlens-v….zip` from the [latest release](https://github.com/evilion/CounterLens/releases/latest), or get the mod on [GameBanana](https://gamebanana.com/mods/761729).
+1. Download `counterlens-v….zip` from the [latest release](https://github.com/evilion/CounterLens/releases/latest).
 2. Close Deadlock and add the zip as a local mod in [Deadlock Mod Manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager). Keep only one CounterLens version active.
 3. Start the game and open the shop during a match. The list is under Quick Buy.
 
@@ -59,9 +59,10 @@ Levels are `strong`, `normal`, `weak` and `off`; `*` means every hero. If `pipel
 |---|---|---|
 | valve | Items whose tooltip lists the enemy's movement/flying abilities (Slowing Hex, Capacitor, Vortex Web, Phantom Strike), read from the game files | 1.0 (+0.25 per extra affected ability) |
 | rules | What an item does (`pipeline/data/categories.json`) against what a hero threatens, read from the ability values in the game files. Counts by how much the hero stands out from the others | up to 1.0 |
+| guide | Optional, local only: items your counter guides list for the hero (less further down an ordered list) | up to 0.8 |
 | stats | Win-rate lift of an item when the hero is on the enemy team ([deadlock-api](https://deadlock-api.com)), shrunk for small samples | up to 0.5 |
 
-`counterlens compare` measures the rules against counter guides you keep locally in `pipeline/data/guides/*.json` (`{"ordered": false, "heroes": {"Abrams": ["Healbane"]}}`). They are never part of the mod.
+Optional: counter guides you keep locally in `pipeline/data/guides/*.json` (`{"ordered": false, "heroes": {"Abrams": ["Healbane"]}}`) become a fourth source. For heroes a guide covers, items that only the rules or the statistics suggest then count half and need a clear score. No guides are included here, because they belong to their authors. `counterlens compare` measures the rules against them.
 
 Corrections for everyone go in `pipeline/data/overrides.json`, never in the generated `counterlens_data.js`.
 

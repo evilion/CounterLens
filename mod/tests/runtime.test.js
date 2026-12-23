@@ -285,10 +285,14 @@ test("strongest: more countered enemies always come first, enemy items decide am
     giveItems(s, 1, ["Vampiric Burst", "Sharpshooter", "Burst Fire", "Spellslinger"].map(n => slotOf(s, n))); reopen(s); noErrors(s);
     const rows = s.root().FindChildTraverse("CounterlensList").kids, counts = rows.map(r => Number(r.texts().at(-1).slice(1)));
     assert.deepEqual(counts, [...counts].sort((a, b) => b - a)); assert.ok(new Set(counts).size > 1);
-    assert.match(rows[counts.indexOf(1)].texts()[2], /: gun build$/);
+    const at = re => rows.findIndex(r => r.texts().some(t => re.test(t)));   // Slowing Hex scores more than Return Fire without enemy items
+    assert.ok(at(/^Return Fire$/) >= 0 && at(/^Return Fire$/) < at(/^Slowing Hex$/), "among equal counts, enemy items decide");
+    assert.match(rows[at(/^Return Fire$/)].texts()[2], /: gun build$/);
     s.root().FindChildTraverse("CounterlensSort").ev.onactivate(); s.timers.splice(0).forEach(f => f());
-    const first = s.root().FindChildTraverse("CounterlensList").kids[0].texts();
-    assert.match(first[2], /: gun build$/, "biggest threat: enemy items outweigh the count"); assert.equal(first.at(-1), "×1"); noErrors(s);
+    const list = s.root().FindChildTraverse("CounterlensList").kids.map(r => r.texts());
+    assert.match(list[0][2], /: gun build$/, "biggest threat: what enemies bought comes first");
+    const plain = list.findIndex(t => t.at(-1) === "×2" && !/: gun build$/.test(t[2]));
+    assert.ok(list.slice(0, plain).some(t => t.at(-1) === "×1"), "enemy items outweigh the count"); noErrors(s);
 });
 test("enemy items and abilities multiply", () => {
     const s = setup({ friendly: [1], enemy: six }), heal = [slotOf(s, "Infuser")[0], slotOf(s, "Healing Rite")[0]];

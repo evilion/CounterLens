@@ -15,5 +15,5 @@ docs/probe-log-*.txt
 # Third-party counter lists: local only unless their authors agree. The generated data contains them.
 /pipeline/data/guides/
 /pipeline/data/aliases.json
-/pipeline/data/my-picks.json
+/pipeline/data/my-picks*.json
 /mod/panorama/scripts/counterlens_data.js

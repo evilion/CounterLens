@@ -1,4 +1,4 @@
-"""Combine Valve mechanics, our rules and win-rate statistics into per-hero counter lists."""
+"""Combine Valve mechanics, our rules, counter guides and win-rate statistics into per-hero counter lists."""
 
 from __future__ import annotations
 
@@ -7,11 +7,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .config import Scoring
+from .guides import GuideEntry
 from .mechanics import REASONS, ValveEntry
 from .rules import RuleEntry
 from .stats import ItemWR
 
-SOURCES = ("valve", "rules", "stats")
+SOURCES = ("valve", "rules", "guide", "stats")
 
 
 @dataclass
@@ -73,6 +74,7 @@ def combine(
     categories: dict[str, Any],
     s: Scoring,
     rule_entries: Sequence[RuleEntry] = (),
+    guide_entries: Sequence[GuideEntry] = (),
 ) -> dict[str, dict[str, Counter]]:
     """hero -> item -> Counter."""
     out: dict[str, dict[str, Counter]] = {h: {} for h in gamedata["heroes"]}
@@ -94,6 +96,17 @@ def combine(
             c.why = dict(categories["labels"][r.role])
             c.abilities = list(r.abilities)
 
+    guide_w: dict[tuple[str, str], float] = {}
+    for g in guide_entries:
+        if g.hero not in out:
+            continue
+        w = s.w_guide.get(g.source, 0.3) * max(0.0, 1 - s.guide_rank_decay * g.rank)
+        if g.group:
+            w *= s.guide_group_factor
+        guide_w[(g.hero, g.item)] = guide_w.get((g.hero, g.item), 0.0) + w
+    for (hero, item), w in guide_w.items():
+        get(hero, item).add("guide", round(min(w, s.w_guide_cap), 4))
+
     for hero, per_item in lifts.items():
         best = sorted(
             ((k, l) for k, (l, n) in per_item.items() if l >= s.lift_threshold),
@@ -101,6 +114,17 @@ def combine(
         )[: s.max_stats_items_per_hero]
         for item, lift in best:
             get(hero, item).add("stats", round(min(max(lift / s.lift_ref, 0.0), 1.0) * s.w_stats_max, 4))
+
+    guided = {h for h, _ in guide_w}
+    for hero in guided:   # the guides know these heroes: what only our rules add is a weaker hint
+        for c in out[hero].values():
+            if c.src == {"rules"}:
+                cut = c.detail["rules"] * (1 - s.w_rules_unguided)
+                c.w -= cut
+                c.detail["rules"] = round(c.detail["rules"] - cut, 4)
+        weak = [k for k, c in out[hero].items() if c.src <= {"rules", "stats"} and c.w < s.min_unguided]
+        for k in weak:
+            del out[hero][k]
 
     for hero, items in out.items():
         for item, c in items.items():

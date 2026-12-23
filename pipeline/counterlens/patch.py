@@ -255,11 +255,11 @@ def build_mod(s2v: Path, pak01: Path) -> tuple[Path, int]:
     editor.build(out / "root", out / "counterlens-editor.html", editor.icons(s2v, pak01))
 
     picks = editor.load_picks(config.DATA_DIR / "my-picks.json")
-    if not picks:
-        return target, 0
     # Kept apart from the files above: own picks must never end up in what gets shared.
     own = config.DIST_DIR / "own"
-    shutil.rmtree(own, ignore_errors=True)
+    shutil.rmtree(own, ignore_errors=True)   # an old build here must never be installed by mistake
+    if not picks:
+        return target, 0
     shutil.copytree(out / "root", own / "root")
     (own / "src/panorama/scripts").mkdir(parents=True)
     rel = "panorama/scripts/counterlens_picks.js"

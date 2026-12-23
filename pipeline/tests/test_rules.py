@@ -87,3 +87,19 @@ def test_picks_file(tmp_path):
 def test_every_role_is_offence_or_defence():
     assert rules.DEFENCE <= set(rules.ROLE_ANSWERS)
     assert not rules.DEFENCE & {"move_lock", "heal_cut", "stun", "silence", "disarm", "bullet_shred", "spirit_shred"}
+
+
+def test_guided_heroes_keep_only_strong_rules_only_items():
+    from counterlens.config import Scoring
+    from counterlens.guides import GuideEntry
+    from counterlens.rules import RuleEntry
+    from counterlens.scoring import combine
+
+    g = {"heroes": {"hero_a": {}, "hero_b": {}}, "items": {k: {"name": {"en": k}} for k in ("picked", "strong", "weak")}}
+    cats = {"items": {}, "labels": {"heal_cut": {"en": "Cuts healing", "de": "Senkt Heilung"}}}
+    rules_ = [RuleEntry(h, i, sc, "heal_cut", []) for h in ("hero_a", "hero_b") for i, sc in (("strong", 0.9), ("weak", 0.5))]
+    out = combine(g, [], {}, cats, Scoring(), rules_, [GuideEntry("hero_a", "picked", "g", 0)])
+    assert set(out["hero_a"]) == {"picked", "strong"}          # weak rules-only item dropped where a guide exists
+    assert out["hero_a"]["strong"].w == 0.45                   # and the strong one counts half
+    assert set(out["hero_b"]) == {"strong", "weak"}            # no guide for hero_b: rules unchanged
+    assert out["hero_b"]["strong"].w == 0.9

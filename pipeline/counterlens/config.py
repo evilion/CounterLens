@@ -51,6 +51,13 @@ class Scoring:
     min_days: int = 7                # stats window: from build date, but at least this many days
     max_days: int = 30
     min_average_badge: int | None = None
+    # counter guides in data/guides/<name>.json (private repository only); unknown guides get 0.3
+    w_guide: dict[str, float] = field(default_factory=lambda: {"dib_cheatsheet_2026-11": 0.6, "puce_2026-02-25": 0.35})
+    guide_rank_decay: float = 0.1    # ordered guides: weight * (1 - decay * rank)
+    guide_group_factor: float = 0.6  # entry came from a group like "Anti-Heal Items"
+    w_guide_cap: float = 0.8
+    w_rules_unguided: float = 0.5    # heroes the guides cover: rules-only items count this much (keeps lists short)
+    min_unguided: float = 0.35       # ... and items only rules or stats suggest need at least this weight
     shop_only: bool = True
     stats_counter_items_only: bool = True  # stats only for items with a role in categories.json (generic power items are noise)
 
