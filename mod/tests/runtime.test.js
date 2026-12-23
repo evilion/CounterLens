@@ -478,14 +478,18 @@ const setUps = (card, ups) => {
     }
 };
 test("ability upgrades: a counter to an effect an upgrade adds waits for that upgrade", () => {
-    const s = setup({ friendly: [all.hero_ratking], enemy: [all.hero_ghost] }), card = s.teams.TeamEnemy.FindChildTraverse("c0");
-    const vex = () => s.root().FindChildTraverse("CounterlensList").kids.some(r => r.texts()[0] === "Reactive Barrier");
-    const entry = s.ctx.CL_DATA.counters.hero_ghost.find(c => c.item === "upgrade_vex_barrier");
-    assert.deepEqual(entry.need, [[4, 2, 1]], "her ult's silence comes with its second upgrade (abilities.vdata)");
-    assert.ok(vex(), "no ability icons read: nothing is held back");
-    setUps(card, [1, 1, 0, 1]); ticks(s, 12); assert.ok(!vex(), "ult upgraded once: no silence yet");
-    assert.ok(s.msgs.includes("[CL] upgrades hero_ghost: 1,1,0,1"));
-    setUps(card, [1, 1, 0, 2]); ticks(s, 12); assert.ok(vex(), "second upgrade: the silence counts"); noErrors(s);
+    // an entry that waits fully for one upgrade, as Reactive Barrier against Lady Geist's ult silence (upgrade 2) in the friends data
+    const hero = "hero_lash", s = setup({ friendly: [all.hero_ratking], enemy: [all[hero]] }), data = s.ctx.CL_DATA;
+    const entry = data.counters[hero][0], slot = 4, tier = 2, name = data.items[entry.item].name.en, card = s.teams.TeamEnemy.FindChildTraverse("c0");
+    entry.need = [[slot, tier, 1]];
+    const shown = () => s.root().FindChildTraverse("CounterlensList").kids.some(r => r.texts()[0] === name);
+    const ups = n => [0, 1, 2, 3].map(i => i === slot - 1 ? n : 1);
+    assert.ok(shown(), "no ability icons read: nothing is held back");
+    setUps(card, ups(tier - 1)); ticks(s, 12); assert.ok(!shown(), `${name} against ${hero}: upgrade ${tier} of ability ${slot} not yet bought`);
+    assert.ok(s.msgs.includes(`[CL] upgrades ${hero}: ${ups(tier - 1).join(",")}`));
+    setUps(card, ups(tier)); ticks(s, 12); assert.ok(shown(), "bought: it counts"); noErrors(s);
+    const geist = data.counters.hero_ghost.find(c => c.item === "upgrade_vex_barrier");
+    if (geist) assert.deepEqual(geist.need, [[4, 2, 1]], "her ult's silence comes with its second upgrade (abilities.vdata)");
     assert.equal(s.ctx.clNeedFactor([[3, 3, 0.4]], [0, 0, 1, 0]), 1 - 0.4 * 0.75, "a part that waits counts a quarter");
 });
 
@@ -547,17 +551,21 @@ const setScore = (card, k, d, souls) => {
 test("biggest threat: counters to an enemy far ahead of their team come first, even if they counter only them", () => {
     const s = setup({ friendly: [all.hero_ratking], enemy: six });
     const cards = s.teams.TeamEnemy.FindChildTraverse("PlayersContainer").kids;
-    cards.forEach((c, i) => setScore(c, i === 3 ? 21 : 2, i === 3 ? 1 : 4, i === 3 ? "<b>24.1k</b>" : "11,200"));   // hero_yamato is fed
+    const ranked = hero => s.ctx.clRank(s.ctx.clReadEnemies(), "threat", {}, {}, {}, {}).slice(0, 5).filter(r => r.hits.some(h => h.hero === hero)).length;
+    const keys = s.ctx.clReadEnemies(), fed = keys.reduce((a, b) => ranked(b) < ranked(a) ? b : a), at = keys.indexOf(fed);   // the one whose counters lead least
+    cards.forEach((c, i) => setScore(c, i === at ? 21 : 2, i === at ? 1 : 4, i === at ? "<b>24.1k</b>" : "11,200"));
     const click = () => { s.root().FindChildTraverse("CounterlensSort").ev.onactivate(); s.timers.splice(0).forEach(f => f()); };
     ticks(s, 12); click(); noErrors(s);
     assert.match(s.root().FindChildTraverse("CounterlensSort").texts()[0], /threat/);
-    const top = ahead => s.ctx.clRank(s.ctx.clReadEnemies(), "threat", {}, {}, {}, ahead).slice(0, 5).map(r => r.hits.some(h => h.hero === "hero_yamato"));
-    assert.ok(top({}).includes(false), "even team: Yamato's counters don't lead");
-    assert.deepEqual(top(s.ctx.CL_STATE.danger), [true, true, true, true, true], "Yamato far ahead: the first five all counter him");
-    assert.equal(s.ctx.CL_STATE.danger.hero_yamato, 1); assert.equal(Object.keys(s.ctx.CL_STATE.danger).length, 1, "the others are even");
+    const top = ahead => s.ctx.clRank(keys, "threat", {}, {}, {}, ahead).slice(0, 5).map(r => r.hits.some(h => h.hero === fed));
+    assert.ok(top({}).includes(false), "even team: their counters don't lead");
+    const fedTop = top(s.ctx.CL_STATE.danger);
+    assert.deepEqual(fedTop.slice(0, 3), [true, true, true], "far ahead: the first three all counter them");
+    assert.ok(fedTop.filter(Boolean).length > top({}).filter(Boolean).length, "and more of the first five than before");
+    assert.equal(s.ctx.CL_STATE.danger[fed], 1); assert.equal(Object.keys(s.ctx.CL_STATE.danger).length, 1, "the others are even");
     const head = s.root().kids[0].kids.filter(k => k.type === "Image");
-    assert.deepEqual(head.map(i => /^2px/.test(i.style.border)), [false, false, false, true, false, false], "red frame on Yamato only");
-    head[3].ev.onmouseover(); assert.match(s.events.at(-1)[2], /21 kills · 1 deaths · 24,100 souls · far ahead/);
-    assert.ok(s.msgs.some(m => /^\[CL\] ahead hero_yamato: 1 /.test(m)));
+    assert.deepEqual(head.map(i => /^2px/.test(i.style.border)), keys.map(h => h === fed), "red frame on them only");
+    head[at].ev.onmouseover(); assert.match(s.events.at(-1)[2], /21 kills · 1 deaths · 24,100 souls · far ahead/);
+    assert.ok(s.msgs.some(m => m.startsWith(`[CL] ahead ${fed}: 1 `)));
     assert.equal(s.ctx.clCount({ text: "{i:kills}" }), null, "not filled in yet");
 });

@@ -1194,14 +1194,12 @@ function clMyLean() {
 function clDraftScore(key, enemies, rows, lean) {
     var out = { hits: [], score: 0, why: null, fit: false }, best = 0;
     if (CL_DATA.brawl && CL_DATA.brawl[key]) {
-        enemies.forEach(function (h) {
-            (CL_DATA.brawlCounters[h] || []).forEach(function (c) {
-                var f = clNeedFactor(c.need, CL_STATE.ups[h]), w = c.w * f;
-                if (c.item !== key || f < CL_CONFIG.upgradeDrop) return;
-                out.hits.push(h);
-                out.score += w;
-                if (w > best) { best = w; out.why = c.why; }
-            });
+        (CL_DATA.brawlCounters.items[key] || []).forEach(function (c) {   // [hero, w, role, need?]
+            var h = c[0], f = clNeedFactor(c[3], CL_STATE.ups[h]), w = c[1] * f;
+            if (enemies.indexOf(h) < 0 || f < CL_CONFIG.upgradeDrop) return;
+            out.hits.push(h);
+            out.score += w;
+            if (w > best) { best = w; out.why = CL_DATA.brawlCounters.why[c[2]]; }
         });
     } else if (rows[key]) {
         var r = rows[key];

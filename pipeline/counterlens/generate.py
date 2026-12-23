@@ -89,15 +89,18 @@ def need_list(need: dict[tuple[int, int], float]) -> list[list[float]]:
     return [[slot, tier, round(v, 2)] for (slot, tier), v in sorted(need.items()) if v >= 0.1]
 
 
-def brawl_counters(gamedata: dict[str, Any], categories: dict[str, Any] | None) -> dict[str, list[dict[str, Any]]]:
-    """hero -> Street Brawl draft items that answer that hero, by the rules."""
-    out: dict[str, list[dict[str, Any]]] = {}
+def brawl_counters(gamedata: dict[str, Any], categories: dict[str, Any] | None) -> dict[str, Any]:
+    """Street Brawl draft items by the rules: {"items": item -> [[hero, w, role, need?]], "why": role -> label}.
+    Grouped by item and with each reason once, as it is a fifth of the data otherwise."""
+    items: dict[str, list[list[Any]]] = {}
+    roles: set[str] = set()
     for r in pair_brawl(gamedata, categories) if categories else []:
-        e: dict[str, Any] = {"item": r.item, "w": r.score, "why": categories["labels"][r.role]}
-        if r.need and need_list(r.need):
-            e["need"] = need_list(r.need)
-        out.setdefault(r.hero, []).append(e)
-    return out
+        e: list[Any] = [r.hero, r.score, r.role]
+        if need_list(r.need):
+            e.append(need_list(r.need))
+        items.setdefault(r.item, []).append(e)
+        roles.add(r.role)
+    return {"items": dict(sorted(items.items())), "why": {k: categories["labels"][k] for k in sorted(roles)} if categories else {}}
 
 
 def slots_of(hero: dict[str, Any]) -> dict[str, list[int]]:
