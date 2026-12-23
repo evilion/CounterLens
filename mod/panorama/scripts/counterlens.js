@@ -25,7 +25,11 @@ var CL_CONFIG = {
     liveRank: 2,         // a full 1.0 from enemy items; "threat": worth this many countered enemies, "strongest": only among equal ×N
     resistFrom: 10, resistFull: 40,   // % bullet/spirit resist: from here on it matters / it counts in full (a hero counts in ×N from about 27 %)
     healthFull: 0.3,     // this much more max health than the enemy team's average counts in full
-    leanShare: 0.7, leanSouls: 4800   // this share of the souls spent on weapon + spirit items makes a gun or spirit build
+    leanShare: 0.7, leanSouls: 4800,  // this share of the souls spent on weapon + spirit items makes a gun or spirit build
+    teamMin: 2,          // team line: a threat shows from this many enemies on
+    teamMax: 4,          // ... at most this many threats
+    probe: false,        // true = test build: logs ability levels and the Street Brawl draft ([CL] PROBE)
+    probeEvery: 2        // seconds
 };
 var CL_LIVE_COLOR = "#ffd27a";   // reason text of rows raised by items the enemies own
 
@@ -39,8 +43,16 @@ var CL_TIERS = [
 ];
 
 var CL_TEXT = {
-    en: { title: "Counters", button: "Counters", items: "items", show: { all: "All", offence: "Offence", defence: "Defence" }, sort: { reason: "A–Z, price", strongest: "Most enemies", threat: "Biggest threat" }, none: "Waiting for enemy heroes", pick: "Your pick", go: "Click: show in the shop", bullet: "% bullet resist", spirit: "% spirit resist", health: " health", build: { gun: "gun build", spirit: "spirit build" }, has: "has", and: "and", or: "or" },
-    de: { title: "Konter", button: "Konter", items: "Items", show: { all: "Alle", offence: "Offensiv", defence: "Defensiv" }, sort: { reason: "A–Z, Preis", strongest: "Meiste Gegner", threat: "Größte Gefahr" }, none: "Warte auf gegnerische Helden", pick: "Eigene Wahl", go: "Klick: im Shop zeigen", bullet: " % Kugelresistenz", spirit: " % Spirit-Resistenz", health: " Leben", build: { gun: "Waffen-Build", spirit: "Spirit-Build" }, has: "hat", and: "und", or: "oder" }
+    en: { title: "Counters", button: "Counters", items: "items", show: { all: "All", offence: "Offence", defence: "Defence" }, sort: { reason: "A–Z, price", strongest: "Most enemies", threat: "Biggest threat" }, none: "Waiting for enemy heroes", pick: "Your pick", go: "Click: show in the shop", bullet: "% bullet resist", spirit: "% spirit resist", health: " health", build: { gun: "gun build", spirit: "spirit build" }, has: "has", and: "and", or: "or", team: "Team",
+        threat: { heal: "Heals", cc: "Stuns, silences", slow: "Slows", spirit: "Spirit damage", burst: "Burst damage", dot: "Damage over time",
+            debuff: "Debuffs", gun: "Gun damage", melee: "Melee", channel: "Channelled abilities", barrier: "Barriers", tank: "Tanky",
+            summons: "Summons", movement: "Movement abilities", flying: "Flies" },
+        builds: { gun: "gun builds", spirit: "spirit builds" } },
+    de: { title: "Konter", button: "Konter", items: "Items", show: { all: "Alle", offence: "Offensiv", defence: "Defensiv" }, sort: { reason: "A–Z, Preis", strongest: "Meiste Gegner", threat: "Größte Gefahr" }, none: "Warte auf gegnerische Helden", pick: "Eigene Wahl", go: "Klick: im Shop zeigen", bullet: " % Kugelresistenz", spirit: " % Spirit-Resistenz", health: " Leben", build: { gun: "Waffen-Build", spirit: "Spirit-Build" }, has: "hat", and: "und", or: "oder", team: "Team",
+        threat: { heal: "Heilt", cc: "Betäubt, bringt zum Schweigen", slow: "Verlangsamt", spirit: "Spirit-Schaden", burst: "Burst-Schaden",
+            dot: "Schaden über Zeit", debuff: "Debuffs", gun: "Waffenschaden", melee: "Nahkampf", channel: "Kanalisierte Fähigkeiten",
+            barrier: "Barrieren", tank: "Viel Leben", summons: "Beschwörungen", movement: "Bewegungsfähigkeiten", flying: "Fliegt" },
+        builds: { gun: "Waffen-Builds", spirit: "Spirit-Builds" } }
 };
 
 var CL_SORTS = ["strongest", "threat", "reason"];   // order of the sort button
@@ -467,6 +479,41 @@ function clTooltip(row, hero) {
     }).join("<br>");
 }
 
+// What a hero is known for: its most distinctive threats and the abilities behind them (from the game files).
+function clHeroAbout(hero) {
+    var t = CL_TEXT[clLang()], h = CL_DATA.heroes[hero], lines = [clName(hero, h.name)];
+    (h.about || []).forEach(function (a) {
+        var abilities = a[1].map(function (k) { return clName(k, CL_DATA.abilities[k] || {}); });
+        lines.push("• " + (t.threat[a[0]] || a[0]) + (abilities.length ? " (" + abilities.join(", ") + ")" : ""));
+    });
+    return lines.join("<br>");
+}
+
+// "Team: Heals ×3 · Movement abilities ×2 · 2 gun builds", or "" when nothing stands out.
+function clTeamLine(enemies) {
+    var t = CL_TEXT[clLang()], count = {}, builds = { gun: 0, spirit: 0 }, parts = [];
+    enemies.forEach(function (hero) {
+        (CL_DATA.heroes[hero].about || []).forEach(function (a) { count[a[0]] = (count[a[0]] || 0) + 1; });
+        var lean = clLean(CL_STATE.owned[hero]);
+        if (lean) builds[lean]++;
+    });
+    Object.keys(count).filter(function (k) { return count[k] >= CL_CONFIG.teamMin; })
+        .sort(function (a, b) { return count[b] - count[a] || (a < b ? -1 : 1); }).slice(0, CL_CONFIG.teamMax)
+        .forEach(function (k) { parts.push((t.threat[k] || k) + " ×" + count[k]); });
+    ["gun", "spirit"].forEach(function (k) { if (builds[k] >= CL_CONFIG.teamMin) parts.push(builds[k] + " " + t.builds[k]); });
+    return parts.length ? t.team + ": " + parts.join(" · ") : "";
+}
+
+// Hovering a hero icon describes the hero; a click still does what the row does.
+function clHeroIcon(parent, hero, size, style, onActivate) {
+    var icon = clIcon(parent, CL_DATA.heroes[hero].icon, size, style);
+    icon.hittest = true;
+    icon.SetPanelEvent("onmouseover", function () { $.DispatchEvent("UIShowTextTooltip", icon, clHeroAbout(hero)); });
+    icon.SetPanelEvent("onmouseout", function () { $.DispatchEvent("UIHideTextTooltip"); });
+    if (onActivate) icon.SetPanelEvent("onactivate", onActivate);
+    return icon;
+}
+
 function clRenderRow(parent, row) {
     var item = CL_DATA.items[row.item];
     var tier = CL_TIERS[Math.min(row.hits.length, CL_TIERS.length - 1)];
@@ -487,21 +534,18 @@ function clRenderRow(parent, row) {
     clLabel(text, why, {
         color: row.top ? CL_LIVE_COLOR : "#b8ad9d", fontSize: "13px", width: "100%", height: "17px", textOverflow: "shrink"
     });
+    function jump() { clKeepShopFocus(); clJump(row.item); }
     row.hits.forEach(function (h) {
-        var icon = clIcon(p, CL_DATA.heroes[h.hero].icon, 28, { verticalAlign: "center", marginLeft: "2px" });
+        var icon = clHeroIcon(p, h.hero, 28, { verticalAlign: "center", marginLeft: "2px" }, jump);
         if (row.top && row.top.hero === h.hero) { icon.style.border = "1px solid " + CL_LIVE_COLOR; icon.style.borderRadius = "4px"; }
     });
     clLabel(p, "×" + row.hits.length, {
         color: tier.color, fontSize: "18px", fontWeight: "bold", width: "34px", textAlign: "center", verticalAlign: "center"
     });
-    p.hittest = true;
-    p.hittestchildren = false;
+    p.hittest = true;   // children are not hit-tested (clMake), except the hero icons
     p.SetPanelEvent("onmouseover", function () { $.DispatchEvent("UIShowTextTooltip", p, clTooltip(row) + "<br><br>" + CL_TEXT[clLang()].go); });
     p.SetPanelEvent("onmouseout", function () { $.DispatchEvent("UIHideTextTooltip"); });
-    p.SetPanelEvent("onactivate", function () {
-        clKeepShopFocus();
-        clJump(row.item);
-    });
+    p.SetPanelEvent("onactivate", jump);
 }
 
 // The shop's pages: the class the shop has while one is open, the panel with its cards (the three categories share one),
@@ -695,13 +739,17 @@ function clRender(root, enemies) {
         clRender(root, enemies);
     });
     enemies.forEach(function (h) {
-        clIcon(head, CL_DATA.heroes[h].icon, 26, { verticalAlign: "center", marginLeft: "3px" });
+        clHeroIcon(head, h, 26, { verticalAlign: "center", marginLeft: "3px" });
     });
     title.text = t.title + " (" + rows.length + ")";
+    var team = clTeamLine(enemies), teamHeight = team ? 20 : 0;
+    if (team) clMake("Label", root, { color: "#b8ad9d", fontSize: "13px", width: "100%", height: "18px", marginTop: "2px",
+        paddingLeft: "8px", paddingRight: "8px", textOverflow: "shrink" }, "CounterlensTeam").text = team;   // a panel's id is read-only
     // Side padding keeps the rows' glow from being clipped and leaves room for the scroll bar.
     var list = clMake("Panel", root, {
         width: "100%", flowChildren: "down", overflow: "squish scroll", padding: "4px 16px 0px 8px",
-        height: 4 + Math.min(rows.length, CL_CONFIG.visibleRows) * (CL_CONFIG.rowHeight + CL_CONFIG.rowGap) + "px"
+        height: 4 + Math.min(rows.length * (CL_CONFIG.rowHeight + CL_CONFIG.rowGap),
+            CL_CONFIG.visibleRows * (CL_CONFIG.rowHeight + CL_CONFIG.rowGap) - teamHeight) + "px"
     }, "CounterlensList");
     list.hittest = true;   // needed for the mouse wheel
     rows.forEach(function (row) { clRenderRow(list, row); });
@@ -910,6 +958,80 @@ function clUpdate() {
     clMarkCopy(CL_STATE.open);   // every time, so the marks don't blink when a card is hovered
 }
 
+// TEST BUILD ONLY: what the HUD shows about ability levels and the Street Brawl draft. Logs only changes; any error
+// switches it off for good. Never clicks or changes anything.
+var CL_PROBE = { last: {}, off: false, at: 0 };
+var CL_PROBE_CLASSES = ["active", "Active", "upgraded", "Upgraded", "filled", "Filled", "purchased", "on", "On", "enabled",
+    "unlocked", "Unlocked", "isUpgraded", "Selected", "selected", "level1", "Level1", "pipActive", "PipActive"];
+function clProbeLog(key, text) {
+    if (CL_PROBE.last[key] === text) return;
+    CL_PROBE.last[key] = text;
+    clMsg("PROBE " + key + ": " + text);
+}
+function clProbeClasses(p) {
+    return CL_PROBE_CLASSES.filter(function (c) { return p.BHasClass(c); }).join("+");
+}
+function clProbeWalk(p, id, out, depth) {
+    if (!p || depth > 14) return out;
+    for (var i = 0; i < p.GetChildCount(); i++) {
+        var c = p.GetChild(i);
+        if (c.id === id) out.push(c);
+        clProbeWalk(c, id, out, depth + 1);
+    }
+    return out;
+}
+function clProbe() {
+    var hud = $.GetContextPanel();
+    while (hud.GetParent()) hud = hud.GetParent();
+    clProbeLog("mode", "streetbrawl=" + hud.BHasClass("gStreetBrawl") + " pve=" + hud.BHasClass("gPVE"));
+    var bar = $.GetContextPanel().GetParent();
+    ["TeamFriendly", "TeamEnemy"].forEach(function (id) {
+        var team = bar.FindChild(id), cards = team && team.FindChildTraverse("PlayersContainer");
+        for (var i = 0; cards && i < cards.GetChildCount(); i++) {
+            var card = cards.GetChild(i), badge = card.FindChildTraverse("HeroBadge"), hero = badge && CL_DATA.heroIds[String(badge.heroid)];
+            if (!hero) continue;
+            var who = (card.BHasClass("LocalPlayer") ? "ME " : "") + hero, parts = [];
+            var lvl = card.FindChildrenWithClassTraverse("HeroLevelLabel")[0];
+            parts.push("lvl=" + (lvl ? String(lvl.text) : "?"));
+            for (var n = 1; n <= 4; n++) {
+                var b = card.FindChildTraverse("AbilityButton" + n);
+                if (!b) { parts.push(n + ":none"); continue; }
+                var label = b.FindChildrenWithClassTraverse("abilityLevelCounter")[0], box = b.FindChildTraverse("AbilityLevelContainer");
+                var pips = [1, 2, 3].map(function (k) {
+                    var pip = b.FindChildTraverse("Pip" + k);
+                    return pip ? (pip.visible ? "v" : "h") + (clProbeClasses(pip) ? "[" + clProbeClasses(pip) + "]" : "") : "-";
+                }).join("/");
+                parts.push(n + ":" + (b.visible ? "" : "hidden,") + "label=" + (label ? String(label.text) : "?") + (box && !box.visible ? "(h)" : "") +
+                    ",pips=" + pips + (clProbeClasses(b) ? ",btn[" + clProbeClasses(b) + "]" : ""));
+            }
+            if (card.BHasClass("LocalPlayer")) parts.push("items=" + clReadItems(card).join(" "));
+            clProbeLog("abilities " + who, parts.join(" | "));
+        }
+    });
+    var title = hud.FindChildTraverse("DraftTitle");
+    if (!title) { clProbeLog("draft", "none"); return; }
+    var draft = title, chain = [];
+    while (draft && draft.paneltype !== "CitadelItemDraftPanel") draft = draft.GetParent();
+    for (var a = draft; a && chain.length < 8; a = a.GetParent()) chain.push((a.id || "-") + ":" + a.paneltype);
+    clProbeLog("draft panel", chain.join(" < ") + " shown=" + clShown(title));
+    if (!draft || !clShown(title)) return;
+    function text(id) { var l = draft.FindChildTraverse(id); return l ? String(l.text) + (l.visible ? "" : "(h)") : "?"; }
+    var opts = clProbeWalk(draft, "ItemName", [], 0).map(function (name) {
+        var o = name.GetParent();
+        function on(id) { var x = o.FindChildTraverse(id); return x && x.visible ? id.replace("Indicator", "") + " " : ""; }
+        return String(name.text) + " [" + on("RareIndicator") + on("LegendaryIndicator") + on("EnhancedIndicator") + on("BonusIndicator") +
+            (o.visible ? "" : "hidden ") + o.paneltype + "]";
+    });
+    clProbeLog("draft", "count=" + text("CountLabel") + " rerolls=" + text("ReRollCount") + " " + text("Enhancements") + " options: " + opts.join("; "));
+}
+function clSafeProbe(dt) {
+    if (!CL_CONFIG.probe || CL_PROBE.off) return;
+    CL_PROBE.at += dt;
+    if (CL_PROBE.at < CL_CONFIG.probeEvery) return;
+    CL_PROBE.at = 0;
+    try { clProbe(); } catch (e) { CL_PROBE.off = true; clMsg("PROBE error, switched off: " + e); }
+}
+
 function clSafeUpdate() {
     try {
         clUpdate();
@@ -921,6 +1043,7 @@ function clSafeUpdate() {
 
 function clLoop() {
     clSafeUpdate();
+    clSafeProbe(CL_STATE.shopOpen ? CL_CONFIG.pollOpen : CL_CONFIG.pollClosed);
     if (CL_STATE.errors >= 5) { clMsg("stopped after repeated errors"); return; }   // never spam or break the HUD
     $.Schedule(CL_STATE.shopOpen ? CL_CONFIG.pollOpen : CL_CONFIG.pollClosed, clLoop);
 }

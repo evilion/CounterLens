@@ -7,11 +7,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .rules import standing_out
 from .scoring import SOURCES, Counter
 
 NO_REASON = {"en": "Counter item", "de": "Konter-Item"}
 MIN_W = 0.15
 MAX_PER_HERO = 14
+ABOUT_MAX = 4        # hero description: its most distinctive threats
+ABOUT_MIN = 0.2
 SIZE_LIMIT = 200 * 1024
 
 
@@ -38,6 +41,17 @@ def build_payload(
             lst.append(entry)
         out_counters[hero] = lst
 
+    about: dict[str, list[list[Any]]] = {}
+    level = standing_out(gamedata)
+    for hero, h in gamedata["heroes"].items():
+        raw = {t: v[0] for t, v in h.get("threats", {}).items()}
+        # distinctive: strong enough, and more than half of the heroes have less of it
+        top = sorted(((v, t) for t, v in level[hero].items() if v >= ABOUT_MIN and v > 0.5 * raw.get(t, 0)),
+                     key=lambda x: (-x[0], x[1]))[:ABOUT_MAX]
+        about[hero] = [[t, h.get("threats", {}).get(t, [0, []])[1][:3]] for _, t in top]
+        for _, abil in about[hero]:
+            used_abilities.update(abil)
+
     ability_names: dict[str, Any] = {}
     for h in gamedata["heroes"].values():
         for a in h["abilities"]:
@@ -48,7 +62,7 @@ def build_payload(
         "build": gamedata["build"],
         "meta": meta,
         "heroIds": {str(h["id"]): k for k, h in sorted(gamedata["heroes"].items())},
-        "heroes": {k: {"name": h["name"], "icon": h["icon"]} for k, h in sorted(gamedata["heroes"].items())},
+        "heroes": {k: {"name": h["name"], "icon": h["icon"], "about": about[k]} for k, h in sorted(gamedata["heroes"].items())},
         "items": {
             k: {f: gamedata["items"][k][f] for f in ("name", "cost", "tier", "slot", "icon")}
             for k, it in sorted(gamedata["items"].items()) if it.get("shop", True)   # all: picks may add any item

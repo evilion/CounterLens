@@ -103,3 +103,16 @@ def test_guided_heroes_keep_only_strong_rules_only_items():
     assert out["hero_a"]["strong"].w == 0.45                   # and the strong one counts half
     assert set(out["hero_b"]) == {"strong", "weak"}            # no guide for hero_b: rules unchanged
     assert out["hero_b"]["strong"].w == 0.9
+
+
+def test_hero_description_names_what_stands_out():
+    from counterlens.generate import build_payload
+
+    def hero(heal, gun):
+        return {"name": {"en": "x"}, "icon": "i", "id": 1, "abilities": [{"key": "a_heal", "name": {"en": "Heal"}}],
+                "threats": {"heal": [heal, ["a_heal"]], "gun": [gun, []]}}
+    g = {"build": 1, "items": {}, "heroes": {"hero_a": hero(1.0, 0.5), "hero_b": hero(0.0, 0.5), "hero_c": hero(0.0, 0.5)}}
+    p = build_payload(g, {h: {} for h in g["heroes"]}, {})
+    assert p["heroes"]["hero_a"]["about"] == [["heal", ["a_heal"]]]   # gun is the same for all: not distinctive
+    assert p["heroes"]["hero_b"]["about"] == []
+    assert p["abilities"]["a_heal"] == {"en": "Heal"}

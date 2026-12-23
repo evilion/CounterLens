@@ -3,7 +3,12 @@ const test = require("node:test"), assert = require("node:assert"), fs = require
 const dir = path.join(__dirname, "../panorama/scripts");
 
 class P {
-    constructor(type, parent, id) { Object.assign(this, { type, id: id || "", kids: [], cls: new Set(), style: {}, visible: true, ev: {}, parent, ok: true }); if (parent) parent.kids.push(this); }
+    constructor(type, parent, id) {
+        Object.assign(this, { type, kids: [], cls: new Set(), style: {}, visible: true, ev: {}, parent, ok: true });
+        const fixed = id || "";   // as in Panorama: set when the panel is created, read-only afterwards
+        Object.defineProperty(this, "id", { get: () => fixed, set: () => { throw new TypeError("Cannot assign to read only property 'id'"); }, enumerable: true });
+        if (parent) parent.kids.push(this);
+    }
     GetParent() { return this.parent || null; }
     GetChildCount() { return this.kids.length; }
     GetChild(i) { return this.kids[i]; }
@@ -60,7 +65,7 @@ test("lists items grouped by reason, then by price", () => {
     const s = setup({ friendly: [all.hero_ratking], enemy: six }); noErrors(s);
     for (let i = 0; i < 2; i++) { s.root().FindChildTraverse("CounterlensSort").ev.onactivate(); s.timers.splice(0).forEach(f => f()); }
     const list = s.root().FindChildTraverse("CounterlensList"), rows = list.kids;
-    assert.ok(rows.length > 9); assert.equal(list.style.height, "427px"); assert.equal(list.hittest, true);
+    assert.ok(rows.length > 9); assert.equal(list.style.height, s.root().FindChildTraverse("CounterlensTeam") ? "407px" : "427px");   // 9 rows, less the team line assert.equal(list.hittest, true);
     assert.ok(s.root().texts().includes(`Counters (${rows.length})`));
     const info = rows.map(r => { const [, price, why, n] = r.texts(); return { why, price: Number(price.replace(",", "")), n: Number(n.slice(1)) }; });
     const order = [...new Set(info.map(i => i.why))];
@@ -124,8 +129,9 @@ test("sort button goes through most enemies, biggest threat and reason/price, an
         click(); assert.deepEqual(names(), before); noErrors(s);
     }
 });
-const addCard = (s, name, ...cls) => {   // same nesting as citadel_shop_mod_view.xml
-    const card = new P("CitadelShopMod", s.shop, ""); ["mod_view", ...cls].forEach(c => card.cls.add(c));
+const addCard = (s, name, ...cls) => {   // same nesting as citadel_shop_mod_view.xml; "#x" in cls = the card's id
+    const id = (cls.find(c => c.startsWith("#")) || "#").slice(1);
+    const card = new P("CitadelShopMod", s.shop, id); ["mod_view", ...cls.filter(c => !c.startsWith("#"))].forEach(c => card.cls.add(c));
     const area = new P("Panel", new P("Panel", card, "background"), ""), label = new P("Label", area, ""); label.cls.add("modName"); label.text = name;
     return { card, label, bg: card.kids[0], mark: () => card.FindChild("CounterlensMark") };
 };
@@ -163,7 +169,7 @@ test("shop cards: hovering a hero icon says why for that hero only, clicks stay 
 test("the enlarged copy of a hovered card shows the same marks and never touches mouse or tooltip", () => {
     const s = setup({ friendly: [1], enemy: six }), [many, n4] = rowsBy(s, n => n >= 4), [few, n3] = rowsBy(s, n => n === 2 || n === 3), c = addCard(s, many, "canAffordMod"); ticks(s);
     const top = c.mark().kids[1].kids[0]; top.ev.onmouseover(); const before = s.events.length;
-    const tip = new P("Panel", s.hud, "CitadelModHoverTooltip"), copy = addCard(s, many).card; s.shop.kids.pop(); tip.kids.push(copy); copy.parent = tip; copy.id = "ModView"; ticks(s);
+    const tip = new P("Panel", s.hud, "CitadelModHoverTooltip"), copy = addCard(s, many, "#ModView").card; s.shop.kids.pop(); tip.kids.push(copy); copy.parent = tip; ticks(s);
     const mark = copy.FindChild("CounterlensMark"), icons = () => mark.kids[1].kids;
     assert.equal(mark.texts()[0], "×" + n4); assert.equal(icons().length, n4); assert.equal(s.events.length, before, "the open tooltip stays");
     assert.ok(icons().every(i => i.hittest === false && !Object.keys(i.ev).length));
@@ -436,4 +442,30 @@ test("second button: all, offence, defence; list, count and shop cards follow", 
         assert.deepEqual([...off, ...def].sort(), [...before].sort());
         click(); assert.deepEqual(names(), before); noErrors(s);
     }
+});
+
+test("hero icons describe the hero, the team line names what several enemies share", () => {
+    const s = setup({ friendly: [1], enemy: six }); noErrors(s);
+    const head = s.root().kids[0], icons = head.kids.filter(k => k.type === "Image" && k.ev && k.ev.onmouseover);
+    assert.equal(icons.length, 6);
+    icons[0].ev.onmouseover(); const tip = s.events.at(-1);
+    assert.equal(tip[0], "UIShowTextTooltip"); assert.match(tip[2], /^Lash<br>• /); assert.ok(!/undefined|#/.test(tip[2]));
+    const team = s.root().FindChildTraverse("CounterlensTeam");
+    assert.match(team.text, /^Team: .+ ×\d/);
+    for (const part of team.text.slice(6).split(" · ")) assert.ok(Number(part.match(/(\d+)/)[1]) >= 2, part);
+    const row = s.root().FindChildTraverse("CounterlensList").kids[0], rowIcon = row.kids.find(k => k.ev && k.ev.onmouseover);
+    rowIcon.ev.onmouseover(); assert.match(s.events.at(-1)[2], /<br>• /);
+    assert.equal(typeof rowIcon.ev.onactivate, "function", "a click on a hero icon still shows the item in the shop");
+    for (const lang of ["german", "french"]) { const g = setup({ friendly: [1], enemy: six, lang }); noErrors(g); assert.ok(!g.root().texts().some(t => /undefined|#/.test(t))); }
+});
+test("test log: reads only, logs changes once, and switches itself off on an error", () => {
+    const s = setup({ friendly: [1], enemy: six }), before = s.events.length;
+    assert.equal(s.ctx.CL_CONFIG.probe, false, "off in what gets released"); s.ctx.CL_CONFIG.probe = true;
+    s.ctx.clProbe(); s.ctx.clProbe();
+    const probe = s.msgs.filter(m => /PROBE/.test(m));
+    assert.ok(probe.some(m => /PROBE mode: streetbrawl=false/.test(m))); assert.ok(probe.some(m => /PROBE draft: none/.test(m)));
+    assert.equal(probe.length, new Set(probe).size, "no repeats"); assert.equal(s.events.length, before, "never dispatches anything");
+    s.ctx.$.GetContextPanel = () => { throw new Error("boom"); };
+    s.ctx.clSafeProbe(5); assert.ok(s.msgs.some(m => /PROBE error, switched off/.test(m)));
+    const n = s.msgs.length; s.ctx.clSafeProbe(5); assert.equal(s.msgs.length, n);
 });
