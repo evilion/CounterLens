@@ -7,7 +7,7 @@ The weights are judgement about the mechanics ("cutting healing answers healing"
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from .effects import THREATS
@@ -53,6 +53,7 @@ class RuleEntry:
     score: float           # 0..1
     role: str              # the role that contributed most
     abilities: list[str]   # enemy abilities this answers
+    need: dict[tuple[int, int], float] = field(default_factory=dict)   # (ability slot, upgrade) -> share of the score that needs it
 
 
 def standing_out(gamedata: dict[str, Any]) -> dict[str, dict[str, float]]:
@@ -68,26 +69,63 @@ def standing_out(gamedata: dict[str, Any]) -> dict[str, dict[str, float]]:
     return out
 
 
+def _need(h: dict[str, Any], parts: list[tuple[float, str, str]]) -> dict[tuple[int, int], float]:
+    """Share of an entry's score that only exists once the hero has bought an ability upgrade."""
+    total = sum(p[0] for p in parts) or 1.0
+    out: dict[tuple[int, int], float] = {}
+    for v, _, t in parts:
+        gates = h.get("gates", {}).get(t, [])
+        whole = max(h.get("threats", {}).get(t, [0.0])[0], sum(g[2] for g in gates)) or 1.0
+        for slot, tier, amount in gates:
+            key = (int(slot), int(tier))
+            out[key] = out.get(key, 0.0) + v / total * amount / whole
+    return {k: round(min(v, 1.0), 3) for k, v in out.items() if v >= 0.05}
+
+
+def _parts(roles: list[str], level: dict[str, float]) -> list[tuple[float, str, str]]:
+    """(value, role, threat) of the item's best role against a hero."""
+    by_role = [[(w * level[t], role, t) for t, w in ROLE_ANSWERS.get(role, {}).items()] for role in roles]
+    return [p for p in max(by_role, key=lambda r: sum(p[0] for p in r), default=[]) if p[0] > 0]
+
+
+def need_for(h: dict[str, Any], roles: list[str], level: dict[str, float]) -> dict[tuple[int, int], float]:
+    """Which upgrades the item's answer to this hero waits for, whatever source listed the item."""
+    return _need(h, _parts(roles, level))
+
+
+def _entry(hero: str, h: dict[str, Any], item: str, roles: list[str], level: dict[str, float]) -> RuleEntry | None:
+    parts = _parts(roles, level)
+    score = min(sum(p[0] for p in parts), 1.0)
+    if score < WEAK_SCORE:
+        return None
+    parts.sort(key=lambda p: -p[0])
+    abil: list[str] = []
+    for _, _, t in parts[:2]:
+        abil += [a for a in h.get("threats", {})[t][1] if a not in abil]
+    return RuleEntry(hero, item, round(score, 3), parts[0][1], abil, _need(h, parts))
+
+
+def pair_brawl(gamedata: dict[str, Any], categories: dict[str, Any]) -> list[RuleEntry]:
+    """Street Brawl draft items against every hero, by the same rules. No cap: there are only a few."""
+    items = {it["name"]["en"]: k for k, it in gamedata["items"].items() if it.get("brawl")}
+    level = standing_out(gamedata)
+    out = [e for hero, h in sorted(gamedata["heroes"].items()) for name, roles in categories["items"].items()
+           if name in items and (e := _entry(hero, h, items[name], roles, level[hero]))]
+    return sorted(out, key=lambda r: (r.hero, -r.score, r.item))
+
+
 def pair(gamedata: dict[str, Any], categories: dict[str, Any]) -> list[RuleEntry]:
     items = {it["name"]["en"]: k for k, it in gamedata["items"].items() if it.get("shop", True)}
     out: list[RuleEntry] = []
     level = standing_out(gamedata)
     for hero, h in sorted(gamedata["heroes"].items()):
-        threats = h.get("threats", {})
         rows: list[RuleEntry] = []
         for name, roles in categories["items"].items():
             if name not in items:
                 continue
-            by_role = [[(w * level[hero][t], role, t) for t, w in ROLE_ANSWERS.get(role, {}).items()] for role in roles]
-            parts = [p for p in max(by_role, key=lambda r: sum(p[0] for p in r), default=[]) if p[0] > 0]
-            score = min(sum(p[0] for p in parts), 1.0)
-            if score < WEAK_SCORE:
-                continue
-            parts.sort(key=lambda p: -p[0])
-            abil: list[str] = []
-            for _, _, t in parts[:2]:
-                abil += [a for a in threats[t][1] if a not in abil]
-            rows.append(RuleEntry(hero, items[name], round(score, 3), parts[0][1], abil))
+            e = _entry(hero, h, items[name], roles, level[hero])
+            if e:
+                rows.append(e)
         rows.sort(key=lambda r: (-r.score, gamedata["items"][r.item]["cost"], r.item))
         same: dict[str, int] = {}
         for r in rows:   # a second item of the same kind adds little

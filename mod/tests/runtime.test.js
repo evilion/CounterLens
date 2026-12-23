@@ -469,3 +469,95 @@ test("test log: reads only, logs changes once, and switches itself off on an err
     s.ctx.clSafeProbe(5); assert.ok(s.msgs.some(m => /PROBE error, switched off/.test(m)));
     const n = s.msgs.length; s.ctx.clSafeProbe(5); assert.equal(s.msgs.length, n);
 });
+
+// citadel_hud_top_bar: AbilityButton1-4 with Pip1-3 each; a bought upgrade has the class "upgraded" (seen in game, build 6950)
+const setUps = (card, ups) => {
+    for (let n = 1; n <= 4; n++) {
+        const b = card.FindChildTraverse("AbilityButton" + n) || new P("Panel", new P("Panel", card, ""), "AbilityButton" + n);
+        for (let q = 1; q <= 3; q++) { const pip = b.FindChildTraverse("Pip" + q) || new P("Panel", b, "Pip" + q); pip.cls[q <= ups[n - 1] ? "add" : "delete"]("upgraded"); }
+    }
+};
+test("ability upgrades: a counter to an effect an upgrade adds waits for that upgrade", () => {
+    const s = setup({ friendly: [all.hero_ratking], enemy: [all.hero_ghost] }), card = s.teams.TeamEnemy.FindChildTraverse("c0");
+    const vex = () => s.root().FindChildTraverse("CounterlensList").kids.some(r => r.texts()[0] === "Reactive Barrier");
+    const entry = s.ctx.CL_DATA.counters.hero_ghost.find(c => c.item === "upgrade_vex_barrier");
+    assert.deepEqual(entry.need, [[4, 2, 1]], "her ult's silence comes with its second upgrade (abilities.vdata)");
+    assert.ok(vex(), "no ability icons read: nothing is held back");
+    setUps(card, [1, 1, 0, 1]); ticks(s, 12); assert.ok(!vex(), "ult upgraded once: no silence yet");
+    assert.ok(s.msgs.includes("[CL] upgrades hero_ghost: 1,1,0,1"));
+    setUps(card, [1, 1, 0, 2]); ticks(s, 12); assert.ok(vex(), "second upgrade: the silence counts"); noErrors(s);
+    assert.equal(s.ctx.clNeedFactor([[3, 3, 0.4]], [0, 0, 1, 0]), 1 - 0.4 * 0.75, "a part that waits counts a quarter");
+});
+
+const addDraft = (hud, names) => {   // citadel_item_draft_panel.xml / citadel_item_draft_option.xml, as far as the mod reads them
+    const draft = new P("Panel", new P("Panel", hud, ""), "ItemDraft"); draft.paneltype = "CitadelItemDraftPanel";
+    const title = new P("Label", draft, "DraftTitle"), box = new P("Panel", draft, "Options"), options = [];
+    for (const n of names) {
+        const o = new P("Panel", box, ""); o.paneltype = "CitadelItemDraftOption"; new P("Panel", o, "Rings");
+        new P("Label", o, "ItemName").text = n; options.push(o);
+    }
+    return { draft, title, options, mark: i => options[i].FindChild("CounterlensDraftMark"), names: list => list.forEach((n, i) => { options[i].FindChildTraverse("ItemName").text = n; }) };
+};
+test("Street Brawl draft: marks on the offered items, a ring on the best, no shop needed", () => {
+    const s = setup({ friendly: [all.hero_ratking], enemy: six });
+    s.shop.DeleteAsync(); s.qb.DeleteAsync();   // no shop in Street Brawl
+    const d = addDraft(s.hud, ["Healbane", "Unknown Thing", "Haunting Scream"]);
+    ticks(s, 12); noErrors(s);
+    assert.ok(d.mark(0).visible, "a shop item that counters enemies");
+    assert.equal(d.mark(1), null, "an item the data doesn't know gets nothing");
+    assert.match(s.msgs.find(m => /draft:/.test(m)), /unknown 'Unknown Thing'/, "and the log names it");
+    assert.ok(d.mark(2).visible, "a draft-only item, paired by the same rules");
+    assert.match(d.mark(2).texts()[0], /×\d+ /);
+    const rings = [0, 2].map(i => d.mark(i).GetChild(0).style.border);
+    assert.equal(rings.filter(b => /^3px/.test(b)).length, 1, "exactly one best pick");
+    assert.equal(d.mark(0).hittest || d.mark(0).kids.some(k => k.hittest), false, "the mark never takes the mouse: clicks pick the item");
+    assert.equal(d.options[0].kids.length, 3, "Valve's own panels stay as they are");
+    const before = s.msgs.filter(m => /draft:/.test(m)).length;
+    ticks(s, 12); assert.equal(s.msgs.filter(m => /draft:/.test(m)).length, before, "nothing changed: no redraw");
+    d.names(["Extended Magazine", "Healbane", "Mystical Piano"]); ticks(s, 2);   // reroll: the game reuses the panels
+    assert.match(s.msgs.at(-1), /draft: upgrade_clip_size .*; upgrade_healbane .*; upgrade_mystical_piano/);
+    d.title.visible = false; ticks(s, 12); noErrors(s);
+});
+test("Street Brawl draft: an item for the own build says so", () => {
+    const base = setup({ friendly: [1], enemy: [1] }).ctx;
+    const gunHero = Object.keys(base.CL_DATA.heroes).find(h => { base.CL_STATE.me = h; base.CL_STATE.myItems = []; base.CL_STATE.ups = {}; return base.clMyLean() === "gun"; });
+    assert.ok(gunHero, "some hero leans to the gun by its base values");
+    const s = setup({ friendly: [all[gunHero]], enemy: [all.hero_lash] });
+    const free = Object.keys(s.ctx.CL_DATA.items).find(k => s.ctx.CL_DATA.items[k].slot === "weapon" && !s.ctx.CL_DATA.counters.hero_lash.some(c => c.item === k));
+    const d = addDraft(s.hud, [s.ctx.CL_DATA.items[free].name.en]);
+    ticks(s, 12); noErrors(s);
+    assert.ok(d.mark(0).visible); assert.equal(d.mark(0).texts()[0], "★ Fits your gun build");
+});
+test("draft marks: an error switches only them off", () => {
+    const s = setup({ friendly: [all.hero_ratking], enemy: six }), d = addDraft(s.hud, ["Healbane"]);
+    d.options[0].FindChild = () => { throw new Error("boom"); };
+    ticks(s, 12);
+    assert.equal(s.msgs.filter(m => /draft marks switched off/.test(m)).length, 1);
+    assert.ok(s.root().FindChildTraverse("CounterlensList").kids.length > 5, "the shop list keeps working");
+});
+
+// citadel_hud_top_bar_player.xml: Label.PlayerStat.kills/deaths/assists ({i:kills}), #SoulsValue ({s:gold}, html)
+const setScore = (card, k, d, souls) => {
+    const box = card.FindChildTraverse("KDAStats") || new P("Panel", card, "KDAStats");
+    for (const [cls, v] of [["kills", k], ["deaths", d], ["assists", 0]]) {
+        const l = box.kids.find(x => x.cls.has(cls)) || new P("Label", box, ""); l.cls.add("PlayerStat"); l.cls.add(cls); l.text = String(v);
+    }
+    (card.FindChildTraverse("SoulsValue") || new P("Label", card, "SoulsValue")).text = souls;
+};
+test("biggest threat: counters to an enemy far ahead of their team come first, even if they counter only them", () => {
+    const s = setup({ friendly: [all.hero_ratking], enemy: six });
+    const cards = s.teams.TeamEnemy.FindChildTraverse("PlayersContainer").kids;
+    cards.forEach((c, i) => setScore(c, i === 3 ? 21 : 2, i === 3 ? 1 : 4, i === 3 ? "<b>24.1k</b>" : "11,200"));   // hero_yamato is fed
+    const click = () => { s.root().FindChildTraverse("CounterlensSort").ev.onactivate(); s.timers.splice(0).forEach(f => f()); };
+    ticks(s, 12); click(); noErrors(s);
+    assert.match(s.root().FindChildTraverse("CounterlensSort").texts()[0], /threat/);
+    const top = ahead => s.ctx.clRank(s.ctx.clReadEnemies(), "threat", {}, {}, {}, ahead).slice(0, 5).map(r => r.hits.some(h => h.hero === "hero_yamato"));
+    assert.ok(top({}).includes(false), "even team: Yamato's counters don't lead");
+    assert.deepEqual(top(s.ctx.CL_STATE.danger), [true, true, true, true, true], "Yamato far ahead: the first five all counter him");
+    assert.equal(s.ctx.CL_STATE.danger.hero_yamato, 1); assert.equal(Object.keys(s.ctx.CL_STATE.danger).length, 1, "the others are even");
+    const head = s.root().kids[0].kids.filter(k => k.type === "Image");
+    assert.deepEqual(head.map(i => /^2px/.test(i.style.border)), [false, false, false, true, false, false], "red frame on Yamato only");
+    head[3].ev.onmouseover(); assert.match(s.events.at(-1)[2], /21 kills · 1 deaths · 24,100 souls · far ahead/);
+    assert.ok(s.msgs.some(m => /^\[CL\] ahead hero_yamato: 1 /.test(m)));
+    assert.equal(s.ctx.clCount({ text: "{i:kills}" }), null, "not filled in yet");
+});

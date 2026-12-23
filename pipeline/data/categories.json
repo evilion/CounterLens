@@ -1,88 +1,317 @@
 {
  "_comment": "Counter role per item (used as the reason label, and to decide which items statistics may add). Written for this project from the in-game item descriptions, build 6913.",
  "labels": {
-  "burst_safety": {"en": "Absorbs spirit bursts", "de": "Fängt Spirit-Burst ab"},
-  "escape": {"en": "Escape", "de": "Flucht"},
-  "heal_cut": {"en": "Cuts healing", "de": "Senkt Heilung"},
-  "move_lock": {"en": "Blocks movement abilities", "de": "Blockiert Bewegungsfähigkeiten"},
-  "grounding": {"en": "Pulls to the ground", "de": "Holt auf den Boden"},
-  "stun": {"en": "Stuns", "de": "Betäubt"},
-  "silence": {"en": "Silences", "de": "Bringt zum Schweigen"},
-  "disarm": {"en": "Disarms", "de": "Entwaffnet"},
-  "slow": {"en": "Slows", "de": "Verlangsamt"},
-  "debuff_removal": {"en": "Removes or shortens debuffs", "de": "Entfernt oder verkürzt Debuffs"},
-  "cc_safety": {"en": "Helps against stuns and silences", "de": "Hilft gegen Betäubung und Stille"},
-  "slow_safety": {"en": "Resists slows", "de": "Widersteht Verlangsamung"},
-  "ability_block": {"en": "Blocks abilities", "de": "Blockt Fähigkeiten"},
-  "spirit_safety": {"en": "Less spirit damage", "de": "Weniger Spirit-Schaden"},
-  "bullet_safety": {"en": "Less bullet damage", "de": "Weniger Kugelschaden"},
-  "melee_answer": {"en": "Punishes melee", "de": "Bestraft Nahkampf"},
-  "fire_rate_cut": {"en": "Lowers fire rate", "de": "Senkt Feuerrate"},
-  "bullet_shred": {"en": "Lowers bullet resist", "de": "Senkt Kugelresistenz"},
-  "spirit_shred": {"en": "Lowers spirit resist", "de": "Senkt Spirit-Resistenz"},
-  "health_scaling": {"en": "Damage scales with their health", "de": "Schaden nach deren Leben"},
-  "rescue": {"en": "Protects an ally", "de": "Schützt Verbündete"}
+  "burst_safety": {
+   "en": "Absorbs spirit bursts",
+   "de": "Fängt Spirit-Burst ab"
+  },
+  "escape": {
+   "en": "Escape",
+   "de": "Flucht"
+  },
+  "heal_cut": {
+   "en": "Cuts healing",
+   "de": "Senkt Heilung"
+  },
+  "move_lock": {
+   "en": "Blocks movement abilities",
+   "de": "Blockiert Bewegungsfähigkeiten"
+  },
+  "grounding": {
+   "en": "Pulls to the ground",
+   "de": "Holt auf den Boden"
+  },
+  "stun": {
+   "en": "Stuns",
+   "de": "Betäubt"
+  },
+  "silence": {
+   "en": "Silences",
+   "de": "Bringt zum Schweigen"
+  },
+  "disarm": {
+   "en": "Disarms",
+   "de": "Entwaffnet"
+  },
+  "slow": {
+   "en": "Slows",
+   "de": "Verlangsamt"
+  },
+  "debuff_removal": {
+   "en": "Removes or shortens debuffs",
+   "de": "Entfernt oder verkürzt Debuffs"
+  },
+  "cc_safety": {
+   "en": "Helps against stuns and silences",
+   "de": "Hilft gegen Betäubung und Stille"
+  },
+  "slow_safety": {
+   "en": "Resists slows",
+   "de": "Widersteht Verlangsamung"
+  },
+  "ability_block": {
+   "en": "Blocks abilities",
+   "de": "Blockt Fähigkeiten"
+  },
+  "spirit_safety": {
+   "en": "Less spirit damage",
+   "de": "Weniger Spirit-Schaden"
+  },
+  "bullet_safety": {
+   "en": "Less bullet damage",
+   "de": "Weniger Kugelschaden"
+  },
+  "melee_answer": {
+   "en": "Punishes melee",
+   "de": "Bestraft Nahkampf"
+  },
+  "fire_rate_cut": {
+   "en": "Lowers fire rate",
+   "de": "Senkt Feuerrate"
+  },
+  "bullet_shred": {
+   "en": "Lowers bullet resist",
+   "de": "Senkt Kugelresistenz"
+  },
+  "spirit_shred": {
+   "en": "Lowers spirit resist",
+   "de": "Senkt Spirit-Resistenz"
+  },
+  "health_scaling": {
+   "en": "Damage scales with their health",
+   "de": "Schaden nach deren Leben"
+  },
+  "rescue": {
+   "en": "Protects an ally",
+   "de": "Schützt Verbündete"
+  }
  },
  "items": {
-  "Warp Stone": ["escape"],
-  "Healbane": ["heal_cut"],
-  "Toxic Bullets": ["heal_cut"],
-  "Spirit Burn": ["heal_cut"],
-  "Inhibitor": ["heal_cut"],
-  "Slowing Hex": ["move_lock"],
-  "Capacitor": ["move_lock"],
-  "Vortex Web": ["move_lock"],
-  "Phantom Strike": ["grounding"],
-  "Knockdown": ["stun"],
-  "Arctic Blast": ["stun"],
-  "Crushing Fists": ["stun"],
-  "Silence Wave": ["silence"],
-  "Cursed Relic": ["silence", "disarm"],
-  "Focus Lens": ["silence"],
-  "Silencer": ["silence"],
-  "Disarming Hex": ["disarm"],
-  "Cold Front": ["slow"],
-  "Mystic Slow": ["slow"],
-  "Slowing Bullets": ["slow"],
-  "Weighted Shots": ["slow"],
-  "Dispel Magic": ["debuff_removal"],
-  "Divine Barrier": ["debuff_removal"],
-  "Debuff Reducer": ["debuff_removal"],
-  "Unstoppable": ["cc_safety"],
-  "Reactive Barrier": ["cc_safety"],
-  "Enduring Speed": ["slow_safety"],
-  "Fleetfoot": ["slow_safety"],
-  "Counterspell": ["ability_block"],
-  "Ethereal Shift": ["ability_block"],
-  "Spirit Shielding": ["burst_safety"],
-  "Spirit Resilience": ["spirit_safety"],
-  "Spellbreaker": ["burst_safety"],
-  "Witchmail": ["burst_safety"],
-  "Weapon Shielding": ["bullet_safety"],
-  "Bullet Resilience": ["bullet_safety"],
-  "Metal Skin": ["bullet_safety"],
-  "Plated Armor": ["bullet_safety"],
-  "Escalating Resilience": ["bullet_safety"],
-  "Return Fire": ["bullet_safety"],
-  "Rebuttal": ["melee_answer"],
-  "Rusted Barrel": ["fire_rate_cut"],
-  "Suppressor": ["fire_rate_cut"],
-  "Hunter's Aura": ["fire_rate_cut"],
-  "Bullet Resist Shredder": ["bullet_shred"],
-  "Weakening Headshot": ["bullet_shred"],
-  "Hollow Point": ["bullet_shred"],
-  "Alchemical Fire": ["bullet_shred"],
-  "Armor Piercer": ["bullet_shred"],
-  "Mystic Vulnerability": ["spirit_shred"],
-  "Spirit Sap": ["spirit_shred"],
-  "Spirit Shredder": ["spirit_shred"],
-  "Spirit Snatch": ["spirit_shred"],
-  "Escalating Exposure": ["spirit_shred"],
-  "Tankbuster": ["spirit_shred"],
-  "Decay": ["health_scaling"],
-  "Scourge": ["health_scaling"],
-  "Siphon Bullets": ["health_scaling"],
-  "Guardian Ward": ["rescue"],
-  "Rescue Beam": ["rescue"]
- }
+  "Warp Stone": [
+   "escape"
+  ],
+  "Healbane": [
+   "heal_cut"
+  ],
+  "Toxic Bullets": [
+   "heal_cut"
+  ],
+  "Spirit Burn": [
+   "heal_cut"
+  ],
+  "Inhibitor": [
+   "heal_cut"
+  ],
+  "Slowing Hex": [
+   "move_lock"
+  ],
+  "Capacitor": [
+   "move_lock"
+  ],
+  "Vortex Web": [
+   "move_lock"
+  ],
+  "Phantom Strike": [
+   "grounding"
+  ],
+  "Knockdown": [
+   "stun"
+  ],
+  "Arctic Blast": [
+   "stun"
+  ],
+  "Crushing Fists": [
+   "stun"
+  ],
+  "Silence Wave": [
+   "silence"
+  ],
+  "Cursed Relic": [
+   "silence",
+   "disarm"
+  ],
+  "Focus Lens": [
+   "silence"
+  ],
+  "Silencer": [
+   "silence"
+  ],
+  "Disarming Hex": [
+   "disarm"
+  ],
+  "Cold Front": [
+   "slow"
+  ],
+  "Mystic Slow": [
+   "slow"
+  ],
+  "Slowing Bullets": [
+   "slow"
+  ],
+  "Weighted Shots": [
+   "slow"
+  ],
+  "Dispel Magic": [
+   "debuff_removal"
+  ],
+  "Divine Barrier": [
+   "debuff_removal"
+  ],
+  "Debuff Reducer": [
+   "debuff_removal"
+  ],
+  "Unstoppable": [
+   "cc_safety"
+  ],
+  "Reactive Barrier": [
+   "cc_safety"
+  ],
+  "Enduring Speed": [
+   "slow_safety"
+  ],
+  "Fleetfoot": [
+   "slow_safety"
+  ],
+  "Counterspell": [
+   "ability_block"
+  ],
+  "Ethereal Shift": [
+   "ability_block"
+  ],
+  "Spirit Shielding": [
+   "burst_safety"
+  ],
+  "Spirit Resilience": [
+   "spirit_safety"
+  ],
+  "Spellbreaker": [
+   "burst_safety"
+  ],
+  "Witchmail": [
+   "burst_safety"
+  ],
+  "Weapon Shielding": [
+   "bullet_safety"
+  ],
+  "Bullet Resilience": [
+   "bullet_safety"
+  ],
+  "Metal Skin": [
+   "bullet_safety"
+  ],
+  "Plated Armor": [
+   "bullet_safety"
+  ],
+  "Escalating Resilience": [
+   "bullet_safety"
+  ],
+  "Return Fire": [
+   "bullet_safety"
+  ],
+  "Rebuttal": [
+   "melee_answer"
+  ],
+  "Rusted Barrel": [
+   "fire_rate_cut"
+  ],
+  "Suppressor": [
+   "fire_rate_cut"
+  ],
+  "Hunter's Aura": [
+   "fire_rate_cut"
+  ],
+  "Bullet Resist Shredder": [
+   "bullet_shred"
+  ],
+  "Weakening Headshot": [
+   "bullet_shred"
+  ],
+  "Hollow Point": [
+   "bullet_shred"
+  ],
+  "Alchemical Fire": [
+   "bullet_shred"
+  ],
+  "Armor Piercer": [
+   "bullet_shred"
+  ],
+  "Mystic Vulnerability": [
+   "spirit_shred"
+  ],
+  "Spirit Sap": [
+   "spirit_shred"
+  ],
+  "Spirit Shredder": [
+   "spirit_shred"
+  ],
+  "Spirit Snatch": [
+   "spirit_shred"
+  ],
+  "Escalating Exposure": [
+   "spirit_shred"
+  ],
+  "Tankbuster": [
+   "spirit_shred"
+  ],
+  "Decay": [
+   "health_scaling"
+  ],
+  "Scourge": [
+   "health_scaling"
+  ],
+  "Siphon Bullets": [
+   "health_scaling"
+  ],
+  "Guardian Ward": [
+   "rescue"
+  ],
+  "Rescue Beam": [
+   "rescue"
+  ],
+  "Haunting Scream": [
+   "silence",
+   "disarm"
+  ],
+  "Mystical Piano": [
+   "stun"
+  ],
+  "Nullification Burst": [
+   "heal_cut"
+  ],
+  "Celestial Blessing": [
+   "debuff_removal",
+   "rescue"
+  ],
+  "Haunting Shot": [
+   "heal_cut",
+   "slow"
+  ],
+  "Cloak of Opportunity": [
+   "cc_safety"
+  ],
+  "Electric Slippers": [
+   "bullet_safety"
+  ],
+  "Prism Blast": [
+   "burst_safety"
+  ],
+  "Unstable Concoction": [
+   "cc_safety",
+   "stun"
+  ],
+  "Frostbite Charm": [
+   "stun"
+  ],
+  "Shadow Strike": [
+   "bullet_shred",
+   "spirit_shred"
+  ],
+  "Shadow Step": [
+   "escape"
+  ],
+  "Shrink Ray": [
+   "escape"
+  ]
+ },
+ "_comment_brawl": "Street Brawl draft items (last 13 entries) from their descriptions, build 6950. Ancient Shield, Aerial Supremacy and Timeless Emblem have no description yet: no role."
 }

@@ -49,6 +49,7 @@ THREATS = ("heal", "cc", "slow", "spirit", "burst", "dot", "debuff", "gun", "mel
 class Threat:
     value: float = 0.0
     abilities: list[str] = field(default_factory=list)
+    gates: list[list[float]] = field(default_factory=list)   # [ability slot 1-4, upgrade 1-3, amount]: only after that upgrade
 
     def add(self, amount: float, ability: str | None) -> None:
         if amount <= 0:
@@ -75,6 +76,17 @@ def _values(ability: dict[str, Any]) -> dict[str, tuple[float, float]]:
     return {k: (number(p.get("m_strValue", 0)), bonus.get(k, 0.0)) for k, p in props.items() if isinstance(p, dict)}
 
 
+def _first_tiers(ability: dict[str, Any]) -> dict[str, int]:
+    """Property -> the first upgrade (1-3) that adds to it."""
+    out: dict[str, int] = {}
+    for n, tier in enumerate(ability.get("m_vecAbilityUpgrades") or [], 1):
+        for p in tier.get("m_vecPropertyUpgrades") or []:
+            name = p.get("m_strPropertyName", "")
+            if name and name not in out and number(p.get("m_strBonus")) != 0:
+                out[name] = n
+    return out
+
+
 def _gun_dps(weapon: dict[str, Any], per_level: float, levels: int = 20) -> float:
     info = weapon.get("m_WeaponInfo") or (weapon.get("m_mapWeaponInfos") or {}).get("primary") or {}
     shots = number(info.get("m_iBullets", 1)) * max(number(info.get("m_iBurstShotCount", 1)), 1)
@@ -96,37 +108,58 @@ def hero_threats(hero: dict[str, Any], abilities: dict[str, dict[str, Any]], bou
         ability = abilities.get(key) or {}
         props = ability.get("m_mapAbilityProperties") or {}
         vals = _values(ability)
+        first = _first_tiers(ability)
+        slot = int(entry["slot"][-1]) if entry.get("slot", "")[-1:].isdigit() else 0
+        gate: dict[str, int | None] = {"tier": None}   # set by best() when only an upgrade adds the effect
         words = set(entry.get("keywords", ()))
         rate = ULTIMATE if vals.get("AbilityCooldown", (0, 0))[0] >= ULTIMATE_COOLDOWN else 1.0
 
-        def best(rx: re.Pattern[str], exclude: re.Pattern[str] | None = None, minimum: float = 0.0, *, vals=vals) -> float:
+        def best(rx: re.Pattern[str], exclude: re.Pattern[str] | None = None, minimum: float = 0.0, *, vals=vals, first=first, gate=gate) -> float:
             """1 if the ability has the effect from the start, UPGRADE_ONLY if an upgrade adds it."""
             found = 0.0
             for name, (base, up) in vals.items():
                 if not rx.search(name) or _SELF.search(name) or (exclude and exclude.search(name)):
                     continue
                 if abs(base) > minimum:
+                    gate["tier"] = None
                     return 1.0
                 if abs(base + up) > minimum:
                     found = UPGRADE_ONLY
+                    t = first.get(name)
+                    if t and (gate["tier"] is None or t < gate["tier"]):
+                        gate["tier"] = t
             return found
 
-        cc = max((b + UPGRADE_ONLY * up for n, (b, up) in vals.items() if _CC.search(n) and not _SELF.search(n)), default=0.0)
+        def put(threat: str, value: float, factor: float, tier: int | None = None, *, key=key, slot=slot, gate=gate) -> None:
+            amount = value * factor
+            raw[threat].add(amount, key)
+            tier = tier if tier is not None else (gate["tier"] if value == UPGRADE_ONLY else None)
+            if amount > 0 and tier and slot:
+                raw[threat].gates.append([slot, tier, round(amount, 3)])
+            gate["tier"] = None
+
+        ccs = {n: v for n, v in vals.items() if _CC.search(n) and not _SELF.search(n)}
+        cc = max((b + UPGRADE_ONLY * up for b, up in ccs.values()), default=0.0)
+        cc_tier = min((first[n] for n, (b, up) in ccs.items() if up > 0 and n in first), default=None) \
+            if cc and not any(b > 0 for b, _ in ccs.values()) else None
         if not cc and words & _CC_WORDS:
             cc = _CC_WORD_SECONDS
-        raw["cc"].add(min(cc, 3.0) * rate / 2.5, key)
-        raw["slow"].add(best(_SLOW, minimum=12) * rate / 2.5, key)
-        raw["heal"].add(best(_HEAL, _NOT_HEAL) * rate / 2.0, key)
-        raw["barrier"].add(best(_BARRIER) * rate / 1.5, key)
-        raw["melee"].add(best(_MELEE) / 2.0, key)
-        raw["summons"].add(best(_SUMMON) / 1.5, key)
-        raw["debuff"].add(best(_DEBUFF) * rate / 2.0, key)
+        put("cc", min(cc, 3.0), rate / 2.5, cc_tier)
+        put("slow", best(_SLOW, minimum=12), rate / 2.5)
+        put("heal", best(_HEAL, _NOT_HEAL), rate / 2.0)
+        put("barrier", best(_BARRIER), rate / 1.5)
+        put("melee", best(_MELEE), 1 / 2.0)
+        put("summons", best(_SUMMON), 1 / 1.5)
+        put("debuff", best(_DEBUFF), rate / 2.0)
 
-        gun = 0.0
+        gun, gun_tier = 0.0, None
         for name, (base, up) in vals.items():
             if _GUN.search(name) and not _SELF.search(name):
-                gun = max(gun, 1.0 if base > 0 else UPGRADE_ONLY if base + up > 0 else 0.0)
-        raw["gun"].add(gun * 0.3, key)
+                if base > 0:
+                    gun, gun_tier = 1.0, None
+                elif base + up > 0 and gun < UPGRADE_ONLY:
+                    gun, gun_tier = UPGRADE_ONLY, first.get(name)
+        put("gun", gun, 0.3, gun_tier)
 
         dmg = {n: v for n, v in vals.items()
                if truthy(props[n].get("m_bIsAbilityDamageProperty")) or props[n].get("m_strCSSClass") == "tech_damage"
@@ -147,7 +180,7 @@ def hero_threats(hero: dict[str, Any], abilities: dict[str, dict[str, Any]], bou
             raw["movement"].add(0.5, key)
         if entry.get("flying"):
             raw["flying"].add(1.0, key)
-        raw["tank"].add(best(_RESIST, re.compile("Reduction|Debuff")) * rate * 0.2, key)
+        put("tank", best(_RESIST, re.compile("Reduction|Debuff")), rate * 0.2)
 
     for amount, key in sorted(bursts, reverse=True)[:2]:
         raw["burst"].add(amount / 350.0, key)

@@ -28,6 +28,14 @@ var CL_CONFIG = {
     leanShare: 0.7, leanSouls: 4800,  // this share of the souls spent on weapon + spirit items makes a gun or spirit build
     teamMin: 2,          // team line: a threat shows from this many enemies on
     teamMax: 4,          // ... at most this many threats
+    fedKills: 8,         // kills minus deaths this far above the rest of their team: fully dangerous
+    fedSouls: 0.6,       // ... or this much more souls than the rest of their team (60 %)
+    fedWeight: 4,        // "Biggest threat": a fully dangerous enemy weighs 1 + 4 = 5 enemies
+    fedFrom: 0.4,        // header: a red frame on enemies from this danger on
+    upgradeKeep: 0.25,   // a counter that needs an ability upgrade the enemy hasn't bought counts this much of that part
+    upgradeDrop: 0.5,    // ... and below this share of its weight, that enemy doesn't count for it at all yet
+    draftFit: 0.5,       // Street Brawl draft: an item for the own build (gun or spirit) is worth this much
+    draftEvery: 4,       // draft open: re-read the enemies every 4th check (~1 s)
     probe: false,        // true = test build: logs ability levels and the Street Brawl draft ([CL] PROBE)
     probeEvery: 2        // seconds
 };
@@ -43,12 +51,12 @@ var CL_TIERS = [
 ];
 
 var CL_TEXT = {
-    en: { title: "Counters", button: "Counters", items: "items", show: { all: "All", offence: "Offence", defence: "Defence" }, sort: { reason: "A–Z, price", strongest: "Most enemies", threat: "Biggest threat" }, none: "Waiting for enemy heroes", pick: "Your pick", go: "Click: show in the shop", bullet: "% bullet resist", spirit: "% spirit resist", health: " health", build: { gun: "gun build", spirit: "spirit build" }, has: "has", and: "and", or: "or", team: "Team",
+    en: { title: "Counters", button: "Counters", items: "items", show: { all: "All", offence: "Offence", defence: "Defence" }, sort: { reason: "A–Z, price", strongest: "Most enemies", threat: "Biggest threat" }, none: "Waiting for enemy heroes", pick: "Your pick", go: "Click: show in the shop", bullet: "% bullet resist", spirit: "% spirit resist", health: " health", build: { gun: "gun build", spirit: "spirit build" }, has: "has", and: "and", or: "or", team: "Team", kills: "kills", deaths: "deaths", souls: "souls", ahead: "far ahead of their team", draftFit: "Fits your",
         threat: { heal: "Heals", cc: "Stuns, silences", slow: "Slows", spirit: "Spirit damage", burst: "Burst damage", dot: "Damage over time",
             debuff: "Debuffs", gun: "Gun damage", melee: "Melee", channel: "Channelled abilities", barrier: "Barriers", tank: "Tanky",
             summons: "Summons", movement: "Movement abilities", flying: "Flies" },
         builds: { gun: "gun builds", spirit: "spirit builds" } },
-    de: { title: "Konter", button: "Konter", items: "Items", show: { all: "Alle", offence: "Offensiv", defence: "Defensiv" }, sort: { reason: "A–Z, Preis", strongest: "Meiste Gegner", threat: "Größte Gefahr" }, none: "Warte auf gegnerische Helden", pick: "Eigene Wahl", go: "Klick: im Shop zeigen", bullet: " % Kugelresistenz", spirit: " % Spirit-Resistenz", health: " Leben", build: { gun: "Waffen-Build", spirit: "Spirit-Build" }, has: "hat", and: "und", or: "oder", team: "Team",
+    de: { title: "Konter", button: "Konter", items: "Items", show: { all: "Alle", offence: "Offensiv", defence: "Defensiv" }, sort: { reason: "A–Z, Preis", strongest: "Meiste Gegner", threat: "Größte Gefahr" }, none: "Warte auf gegnerische Helden", pick: "Eigene Wahl", go: "Klick: im Shop zeigen", bullet: " % Kugelresistenz", spirit: " % Spirit-Resistenz", health: " Leben", build: { gun: "Waffen-Build", spirit: "Spirit-Build" }, has: "hat", and: "und", or: "oder", team: "Team", kills: "Kills", deaths: "Tode", souls: "Seelen", ahead: "weit vor dem eigenen Team", draftFit: "Passt zu deinem",
         threat: { heal: "Heilt", cc: "Betäubt, bringt zum Schweigen", slow: "Verlangsamt", spirit: "Spirit-Schaden", burst: "Burst-Schaden",
             dot: "Schaden über Zeit", debuff: "Debuffs", gun: "Waffenschaden", melee: "Nahkampf", channel: "Kanalisierte Fähigkeiten",
             barrier: "Barrieren", tank: "Viel Leben", summons: "Beschwörungen", movement: "Bewegungsfähigkeiten", flying: "Fliegt" },
@@ -60,7 +68,7 @@ var CL_SHOWS = ["all", "offence", "defence"];            // order of the button 
 
 var CL_STATE = { root: null, button: null, sig: null, open: true, sort: "strongest", show: "all", errors: 0,
     shop: null, quickbuy: null, shopOpen: false, shopFocus: false, switching: false, ticks: 0,
-    cards: {}, cardTip: false, jump: 0, buildTried: false, flash: null, copy: null, marked: [], grown: null, highlightFailed: false, owned: {}, liveFailed: false, stats: {}, statsFailed: false, off: {}, itemSig: "", bought: {}, boughtSig: "" };
+    cards: {}, cardTip: false, jump: 0, buildTried: false, flash: null, copy: null, marked: [], grown: null, highlightFailed: false, owned: {}, liveFailed: false, stats: {}, statsFailed: false, score: {}, scoreFailed: false, danger: {}, ups: {}, upsFailed: false, me: null, myItems: [], off: {}, itemSig: "", bought: {}, boughtSig: "" };
 
 // Own picks: weight of each strength. "off" hides the item for that hero. "*" = every hero, unless the hero has its own entry.
 var CL_PICK_W = { strong: 1.5, normal: 0.8, weak: 0.3 };
@@ -235,6 +243,105 @@ function clReadStats(enemies) {
     return out;
 }
 
+// hero -> [upgrades of abilities 1-4], 0-3 each: the filled pips under the ability icons of the top bar cards.
+// Both teams; the local player's hero and items go to CL_STATE.me / myItems. A failure only switches this part off.
+function clReadUpgrades() {
+    var out = {}, bar = $.GetContextPanel().GetParent();
+    if (CL_STATE.upsFailed) return out;
+    try {
+        ["TeamFriendly", "TeamEnemy"].forEach(function (id) {
+            var team = bar.FindChild(id), cards = team && team.FindChildTraverse("PlayersContainer");
+            for (var i = 0; cards && i < cards.GetChildCount(); i++) {
+                var card = cards.GetChild(i), badge = card.FindChildTraverse("HeroBadge"), hero = badge && CL_DATA.heroIds[String(badge.heroid)];
+                if (!hero) continue;
+                if (card.BHasClass("LocalPlayer")) { CL_STATE.me = hero; CL_STATE.myItems = clReadItems(card); }
+                if (out[hero]) continue;
+                var ups = [];
+                for (var n = 1; n <= 4 && ups; n++) {
+                    var b = card.FindChildTraverse("AbilityButton" + n);
+                    if (!b) { ups = null; break; }
+                    var k = 0;
+                    for (var q = 1; q <= 3; q++) { var pip = b.FindChildTraverse("Pip" + q); if (pip && pip.BHasClass("upgraded")) k++; }
+                    ups.push(k);
+                }
+                if (ups) out[hero] = ups;   // no ability icons on the card: nothing is held back for this hero
+            }
+        });
+    } catch (e) {
+        CL_STATE.upsFailed = true;
+        clMsg("error: ability upgrades switched off: " + e + " " + (e && e.stack ? e.stack : ""));
+        return {};
+    }
+    return out;
+}
+
+// Share of a counter's weight that is kept while the enemy lacks the upgrades it needs ([ability, upgrade, share]).
+function clNeedFactor(need, ups) {
+    if (!need || !ups) return 1;
+    var miss = 0;
+    need.forEach(function (n) { if ((ups[n[0] - 1] || 0) < n[1]) miss += n[2]; });
+    return 1 - Math.min(1, miss) * (1 - CL_CONFIG.upgradeKeep);
+}
+
+// "12.3k", "12,345", "<b>12 345</b>" -> number, or null while the game has not filled the label in ("{i:kills}").
+function clCount(label) {
+    var text = label ? String(label.text).replace(/<[^>]*>/g, "").replace(/\s/g, "") : "";
+    var m = /^(\d+(?:[.,]\d+)?)([kK]?)$/.exec(text);
+    if (!m) return /^\d{1,3}([.,]\d{3})+$/.test(text) ? parseInt(text.replace(/[.,]/g, ""), 10) : null;
+    return m[2] ? Math.round(parseFloat(m[1].replace(",", ".")) * 1000) : parseInt(m[1].replace(/[.,]/g, ""), 10);
+}
+
+// hero -> { k, d, a, souls } of the enemy team, from the top bar cards (citadel_hud_top_bar_player.xml).
+function clReadScore(enemies) {
+    var out = {}, bar = $.GetContextPanel().GetParent();
+    if (CL_STATE.scoreFailed || !enemies.length) return out;
+    try {
+        ["TeamFriendly", "TeamEnemy"].forEach(function (id) {
+            var team = bar.FindChild(id), cards = team && team.FindChildTraverse("PlayersContainer");
+            if (!cards || clReadTeam(team).local) return;
+            for (var i = 0; i < cards.GetChildCount(); i++) {
+                var card = cards.GetChild(i), badge = card.FindChildTraverse("HeroBadge"), hero = badge && CL_DATA.heroIds[String(badge.heroid)];
+                if (!hero || out[hero]) continue;
+                function stat(cls) { return clCount(card.FindChildrenWithClassTraverse(cls).filter(function (l) { return l.BHasClass("PlayerStat"); })[0]); }
+                var k = stat("kills"), d = stat("deaths"), a = stat("assists"), souls = clCount(card.FindChildTraverse("SoulsValue"));
+                if (k === null || d === null) continue;
+                out[hero] = { k: k, d: d, a: a || 0, souls: souls };
+            }
+        });
+    } catch (e) {
+        CL_STATE.scoreFailed = true;
+        clMsg("error: kills and souls switched off: " + e + " " + (e && e.stack ? e.stack : ""));
+        return {};
+    }
+    return out;
+}
+
+// Souls an enemy has spent on items: the fallback when the souls number can't be read.
+function clSpent(owned) {
+    return (owned || []).reduce(function (n, key) { return n + 800 * Math.pow(2, key.split("|")[1] - 1); }, 0);
+}
+
+// hero -> 0..1: how far an enemy is ahead of the rest of their team, by kills minus deaths and by souls.
+function clDanger(enemies, score, owned) {
+    var out = {};
+    function souls(h) { return score[h] && score[h].souls !== null && score[h].souls !== undefined ? score[h].souls : clSpent(owned && owned[h]); }
+    enemies.forEach(function (h) {
+        var others = enemies.filter(function (o) { return o !== h; });
+        if (!others.length) return;
+        var kills = 0, soulsPart = 0;
+        if (score[h]) {
+            var known = others.filter(function (o) { return score[o]; });
+            var avg = known.length ? known.reduce(function (n, o) { return n + score[o].k - score[o].d; }, 0) / known.length : 0;
+            kills = Math.max(0, Math.min(1, (score[h].k - score[h].d - avg) / CL_CONFIG.fedKills));
+        }
+        var avgSouls = others.reduce(function (n, o) { return n + souls(o); }, 0) / others.length;
+        if (avgSouls >= 3000) soulsPart = Math.max(0, Math.min(1, (souls(h) / avgSouls - 1) / CL_CONFIG.fedSouls));
+        var v = Math.min(1, 0.6 * kills + 0.6 * soulsPart + 0.4 * Math.min(kills, soulsPart));
+        if (v > 0.05) out[h] = Math.round(v * 20) / 20;
+    });
+    return out;
+}
+
 // "gun", "spirit" or null: what a hero has spent most souls on.
 function clLean(owned) {
     var souls = { weapon: 0, spirit: 0, vitality: 0 };
@@ -385,7 +492,9 @@ function clReadEnemies() {
 // "threat": what the enemies have bought can outweigh the number of enemies.
 // Items the enemies own (`owned`: hero -> slot keys) raise matching counters and can add new ones.
 // `stats`: hero -> max health and resists. A gun build also drops the spirit defence for that hero, and the other way round.
-function clRank(enemies, sort, owned, stats) {
+// `ups`: hero -> ability upgrades. A counter that answers an effect an upgrade adds counts less until the enemy has it.
+// `ahead`: hero -> 0..1 (clDanger). "threat" puts counters to an enemy who is far ahead first.
+function clRank(enemies, sort, owned, stats, ups, ahead) {
     var byItem = {}, known = enemies.filter(function (h) { return stats && stats[h]; });
     var avgHp = known.length > 1 ? known.reduce(function (n, h) { return n + stats[h].hp; }, 0) / known.length : 0;
     enemies.forEach(function (hero) {
@@ -393,10 +502,12 @@ function clRank(enemies, sort, owned, stats) {
         (CL_DATA.counters[hero] || []).forEach(function (c) {
             if (!CL_DATA.items[c.item]) return;
             if (!c.mine && drops.indexOf(CL_DATA.live.answers[c.item]) >= 0) return;
+            var f = c.mine ? 1 : clNeedFactor(c.need, ups && ups[hero]), w = c.w * f;
+            if (f < CL_CONFIG.upgradeDrop) return;   // e.g. Lady Geist's silence: only once her ult has its second upgrade
             var r = byItem[c.item] || (byItem[c.item] = { item: c.item, score: 0, hits: [], why: c.why, best: 0, live: 0, top: null });
-            r.score += c.w;
-            r.hits.push({ hero: hero, why: c.why, abilities: c.abilities || [] });
-            if (c.w > r.best) { r.best = c.w; r.why = c.why; }
+            r.score += w;
+            r.hits.push({ hero: hero, why: c.why, abilities: c.abilities || [], w: w });
+            if (w > r.best) { r.best = w; r.why = c.why; }
         });
         var answers = clLiveAnswers(hero, owned && owned[hero], stats && stats[hero], avgHp), added = {}, listed = {};
         (CL_DATA.counters[hero] || []).forEach(function (c) { listed[c.item] = true; });
@@ -410,7 +521,7 @@ function clRank(enemies, sort, owned, stats) {
             if (!listed[item] && (n > CL_CONFIG.liveNew || a.v < CL_CONFIG.liveHit)) return;
             var r = byItem[item] || (byItem[item] = { item: item, score: 0, hits: [], why: a.why, best: 0, live: 0, top: null });
             var hit = r.hits.filter(function (h) { return h.hero === hero; })[0];
-            if (!hit) r.hits.push(hit = { hero: hero, why: a.why, abilities: [] });
+            if (!hit) r.hits.push(hit = { hero: hero, why: a.why, abilities: [], w: 0 });
             hit.live = a;
             r.score += a.v;
             r.live += a.v;
@@ -425,7 +536,14 @@ function clRank(enemies, sort, owned, stats) {
     function strongest(x, y) {
         return y.hits.length - x.hits.length || strength(y) - strength(x) || cost(x) - cost(y) || (x.item < y.item ? -1 : 1);
     }
-    function danger(r) { return r.hits.length + CL_CONFIG.liveRank * r.live; }
+    // Each countered enemy counts 1 plus what their items add; an enemy far ahead counts up to 1 + fedWeight,
+    // in full only for a strong counter (weight 0.6 and up), so a weak one against them doesn't jump to the top.
+    function danger(r) {
+        return r.hits.reduce(function (n, h) {
+            var v = 1 + CL_CONFIG.liveRank * (h.live ? h.live.v : 0), d = (ahead && ahead[h.hero]) || 0;
+            return n + v + CL_CONFIG.fedWeight * d * v * Math.min(1, (h.w + (h.live ? h.live.v : 0)) / 0.6);
+        }, 0);
+    }
     if (sort === "strongest") return rows.sort(strongest);
     if (sort === "threat") return rows.sort(function (x, y) { return danger(y) - danger(x) || strongest(x, y); });
     return rows.sort(function (x, y) {
@@ -481,7 +599,9 @@ function clTooltip(row, hero) {
 
 // What a hero is known for: its most distinctive threats and the abilities behind them (from the game files).
 function clHeroAbout(hero) {
-    var t = CL_TEXT[clLang()], h = CL_DATA.heroes[hero], lines = [clName(hero, h.name)];
+    var t = CL_TEXT[clLang()], h = CL_DATA.heroes[hero], lines = [clName(hero, h.name)], sc = CL_STATE.score[hero];
+    if (sc) lines.push(sc.k + " " + t.kills + " · " + sc.d + " " + t.deaths + (sc.souls ? " · " + clPrice(sc.souls) + " " + t.souls : "") +
+        ((CL_STATE.danger[hero] || 0) >= CL_CONFIG.fedFrom ? " · " + t.ahead : ""));
     (h.about || []).forEach(function (a) {
         var abilities = a[1].map(function (k) { return clName(k, CL_DATA.abilities[k] || {}); });
         lines.push("• " + (t.threat[a[0]] || a[0]) + (abilities.length ? " (" + abilities.join(", ") + ")" : ""));
@@ -715,9 +835,9 @@ function clFilter(rows) {
 
 function clRender(root, enemies) {
     var t = CL_TEXT[clLang()];
-    var rows = clFilter(clRank(enemies, CL_STATE.sort, CL_STATE.owned, CL_STATE.stats));   // the shop cards and the button follow it too
+    var rows = clFilter(clRank(enemies, CL_STATE.sort, CL_STATE.owned, CL_STATE.stats, CL_STATE.ups, CL_STATE.danger));   // the shop cards and the button follow it too
     root.RemoveAndDeleteChildren();
-    clRenderButton(clFilter(clRank(enemies, "strongest", CL_STATE.owned, CL_STATE.stats)));
+    clRenderButton(clFilter(clRank(enemies, "strongest", CL_STATE.owned, CL_STATE.stats, CL_STATE.ups)));
     CL_STATE.cards = {};   // localized item name -> row of the list
     rows.forEach(function (row) {
         CL_STATE.cards[clNormName(clName(row.item, CL_DATA.items[row.item].name))] = row;
@@ -739,7 +859,8 @@ function clRender(root, enemies) {
         clRender(root, enemies);
     });
     enemies.forEach(function (h) {
-        clHeroIcon(head, h, 26, { verticalAlign: "center", marginLeft: "3px" });
+        var fed = (CL_STATE.danger[h] || 0) >= CL_CONFIG.fedFrom;   // far ahead of their team: red frame
+        clHeroIcon(head, h, 26, { verticalAlign: "center", marginLeft: "3px", borderRadius: "3px", border: (fed ? "2px solid #ff3b30" : "0px solid #00000000") });
     });
     title.text = t.title + " (" + rows.length + ")";
     var team = clTeamLine(enemies), teamHeight = team ? 20 : 0;
@@ -889,8 +1010,8 @@ function clEnsureRoot(quickbuy) {
 
 function clRefreshEnemies(root, justOpened) {
     var enemies = clReadEnemies(), owned = clReadOwned(enemies), bought = clReadBought(CL_STATE.shop), stats = clReadStats(enemies);
-    var boughtSig = Object.keys(bought).sort().join(",");
-    var sig = $.Language() + "|" + enemies.join(","), itemSig = JSON.stringify([owned, stats]);
+    var ups = clReadUpgrades(), score = clReadScore(enemies), danger = clDanger(enemies, score, owned), boughtSig = Object.keys(bought).sort().join(",");
+    var sig = $.Language() + "|" + enemies.join(","), itemSig = JSON.stringify([owned, stats, danger, enemies.map(function (h) { return ups[h] || null; })]);
     if (sig === CL_STATE.sig && boughtSig === CL_STATE.boughtSig && (itemSig === CL_STATE.itemSig || (!justOpened && clReading(root)))) return;
     if (sig !== CL_STATE.sig) CL_STATE.buildTried = false;   // new match, new build
     if (sig !== CL_STATE.sig) clMsg("enemies: " + (enemies.join(", ") || "none yet"));
@@ -905,8 +1026,17 @@ function clRefreshEnemies(root, justOpened) {
         var a = JSON.stringify(stats[h]);
         if (a !== JSON.stringify(CL_STATE.stats[h])) clMsg("stats " + h + ": " + (a || "none"));
     });
+    enemies.forEach(function (h) {
+        if (String(ups[h] || "") !== String(CL_STATE.ups[h] || "")) clMsg("upgrades " + h + ": " + (ups[h] || []).join(","));
+    });
     CL_STATE.owned = owned;
     CL_STATE.stats = stats;
+    enemies.forEach(function (h) {
+        if ((danger[h] || 0) !== (CL_STATE.danger[h] || 0)) clMsg("ahead " + h + ": " + (danger[h] || 0) + " " + JSON.stringify(score[h] || null));
+    });
+    CL_STATE.ups = ups;
+    CL_STATE.score = score;
+    CL_STATE.danger = danger;
     clRender(root, enemies);
 }
 
@@ -971,15 +1101,6 @@ function clProbeLog(key, text) {
 function clProbeClasses(p) {
     return CL_PROBE_CLASSES.filter(function (c) { return p.BHasClass(c); }).join("+");
 }
-function clProbeWalk(p, id, out, depth) {
-    if (!p || depth > 14) return out;
-    for (var i = 0; i < p.GetChildCount(); i++) {
-        var c = p.GetChild(i);
-        if (c.id === id) out.push(c);
-        clProbeWalk(c, id, out, depth + 1);
-    }
-    return out;
-}
 function clProbe() {
     var hud = $.GetContextPanel();
     while (hud.GetParent()) hud = hud.GetParent();
@@ -1016,7 +1137,7 @@ function clProbe() {
     clProbeLog("draft panel", chain.join(" < ") + " shown=" + clShown(title));
     if (!draft || !clShown(title)) return;
     function text(id) { var l = draft.FindChildTraverse(id); return l ? String(l.text) + (l.visible ? "" : "(h)") : "?"; }
-    var opts = clProbeWalk(draft, "ItemName", [], 0).map(function (name) {
+    var opts = clFindAll(draft, "ItemName", [], 0).map(function (name) {
         var o = name.GetParent();
         function on(id) { var x = o.FindChildTraverse(id); return x && x.visible ? id.replace("Indicator", "") + " " : ""; }
         return String(name.text) + " [" + on("RareIndicator") + on("LegendaryIndicator") + on("EnhancedIndicator") + on("BonusIndicator") +
@@ -1032,6 +1153,141 @@ function clSafeProbe(dt) {
     try { clProbe(); } catch (e) { CL_PROBE.off = true; clMsg("PROBE error, switched off: " + e); }
 }
 
+// ---- Street Brawl: no shop and no list. The draft offers three items; each gets a mark: how many enemies it answers and
+// why, or that it fits the own build. The best of the three gets a ring. Read only: the mark never takes the mouse.
+var CL_DRAFT = { title: null, panel: null, look: 0, sig: "", ticks: 0, names: null, failed: false };
+
+function clFindAll(p, id, out, depth) {
+    if (!p || depth > 14) return out;
+    for (var i = 0; i < p.GetChildCount(); i++) {
+        var c = p.GetChild(i);
+        if (c.id === id) out.push(c);
+        clFindAll(c, id, out, depth + 1);
+    }
+    return out;
+}
+
+// localized item name (any language in the data) -> key, shop and draft-only items
+function clDraftKey(text) {
+    if (!CL_DRAFT.names) {
+        CL_DRAFT.names = {};
+        [CL_DATA.items, CL_DATA.brawl || {}].forEach(function (set) {
+            Object.keys(set).forEach(function (k) {
+                Object.keys(set[k].name).forEach(function (l) { CL_DRAFT.names[clNormName(set[k].name[l])] = k; });
+            });
+        });
+    }
+    return CL_DRAFT.names[clNormName(text)] || null;
+}
+
+// "gun", "spirit" or null for the local player: from the items, else from the hero and the abilities they upgraded.
+function clMyLean() {
+    var me = CL_STATE.me, lean = clLean(CL_STATE.myItems);
+    if (lean || !me) return lean;
+    var base = (CL_DATA.live && CL_DATA.live.heroes[me]) || {}, slots = (CL_DATA.heroes[me] || {}).slots || {}, ups = CL_STATE.ups[me] || [];
+    function points(kind) { return (slots[kind] || []).reduce(function (n, s) { return n + (ups[s - 1] || 0); }, 0); }
+    var gun = (base.gun || 0) + 0.1 * points("gun"), spirit = (base.spirit || 0) + 0.1 * points("spirit");
+    return gun >= spirit + 0.2 ? "gun" : spirit >= gun + 0.2 ? "spirit" : null;
+}
+
+// { hits, score, why, fit } of one offered item against the enemies, their items, stats and upgrades.
+function clDraftScore(key, enemies, rows, lean) {
+    var out = { hits: [], score: 0, why: null, fit: false }, best = 0;
+    if (CL_DATA.brawl && CL_DATA.brawl[key]) {
+        enemies.forEach(function (h) {
+            (CL_DATA.brawlCounters[h] || []).forEach(function (c) {
+                var f = clNeedFactor(c.need, CL_STATE.ups[h]), w = c.w * f;
+                if (c.item !== key || f < CL_CONFIG.upgradeDrop) return;
+                out.hits.push(h);
+                out.score += w;
+                if (w > best) { best = w; out.why = c.why; }
+            });
+        });
+    } else if (rows[key]) {
+        var r = rows[key];
+        out.hits = r.hits.map(function (h) { return h.hero; });
+        out.score = r.score + (CL_CONFIG.liveRank - 1) * r.live;
+        out.why = r.top && r.top.v > r.best ? r.top.why : r.why;
+    }
+    var slot = (CL_DATA.items[key] || CL_DATA.brawl[key]).slot;
+    out.fit = !!lean && slot === (lean === "gun" ? "weapon" : "spirit");
+    if (out.fit) out.score += CL_CONFIG.draftFit;
+    return out;
+}
+
+function clDraftMark(option, a, best) {
+    var mark = option.FindChild("CounterlensDraftMark"), t = CL_TEXT[clLang()], shown = !!a && (a.hits.length > 0 || a.fit);
+    if (!mark && !shown) return;
+    if (!mark) {
+        mark = clMake("Panel", option, { width: "100%", height: "100%", zIndex: "20" }, "CounterlensDraftMark");
+        clMake("Panel", mark, { width: "100%", height: "100%", borderRadius: "50%" });   // ring of the best pick
+        var pill = clMake("Panel", mark, {
+            horizontalAlign: "center", verticalAlign: "top", marginTop: "18px", maxWidth: "380px", flowChildren: "down",
+            padding: "3px 10px", backgroundColor: "#171412e6", borderRadius: "6px"
+        });
+        var line = clMake("Panel", pill, { horizontalAlign: "center", flowChildren: "right" });
+        clLabel(line, "", { fontSize: "22px", fontWeight: "bold", verticalAlign: "center", textOverflow: "shrink" });
+        clMake("Panel", line, { flowChildren: "right", verticalAlign: "center", marginLeft: "6px" });
+        clLabel(pill, "", { fontSize: "18px", color: "#b8ad9d", horizontalAlign: "center", textOverflow: "shrink" });
+    }
+    mark.visible = shown;
+    if (!shown) return;
+    var tier = CL_TIERS[Math.max(1, Math.min(a.hits.length, CL_TIERS.length - 1))], lang = clLang();
+    var ring = mark.GetChild(0), pill = mark.GetChild(1), line = pill.GetChild(0), label = line.GetChild(0), icons = line.GetChild(1), sub = pill.GetChild(1);
+    ring.style.border = best ? "3px solid " + tier.color : "0px solid " + tier.color;
+    ring.style.boxShadow = best && tier.glow ? "hollow " + tier.glow : null;
+    label.text = (best ? "★ " : "") + (a.hits.length ? "×" + a.hits.length + " " + clPlain(a.why ? a.why[lang] || a.why.en : "") : t.draftFit + " " + t.build[clMyLean()]);
+    label.style.color = a.hits.length ? tier.color : "#e0d6c4";
+    icons.RemoveAndDeleteChildren();
+    a.hits.slice(0, 6).forEach(function (h) { clIcon(icons, CL_DATA.heroes[h].icon, 24, { marginLeft: "2px", borderRadius: "3px" }); });
+    sub.text = a.hits.length && a.fit ? t.draftFit + " " + t.build[clMyLean()] : "";
+    sub.visible = !!sub.text;
+}
+
+function clDraftUpdate() {
+    if (CL_DRAFT.failed || !CL_DATA.brawlCounters) return;
+    if (!clAlive(CL_DRAFT.title)) {   // searching the whole HUD is slow: only every few seconds until found
+        if (CL_DRAFT.look-- > 0) return;
+        CL_DRAFT.look = 8;
+        var hud = $.GetContextPanel();
+        while (hud.GetParent()) hud = hud.GetParent();
+        CL_DRAFT.title = hud.FindChildTraverse("DraftTitle");
+        for (CL_DRAFT.panel = CL_DRAFT.title; CL_DRAFT.panel && CL_DRAFT.panel.paneltype !== "CitadelItemDraftPanel"; ) CL_DRAFT.panel = CL_DRAFT.panel.GetParent();
+        if (!CL_DRAFT.panel) { CL_DRAFT.title = null; return; }
+    }
+    if (!clShown(CL_DRAFT.title)) { CL_DRAFT.sig = ""; return; }
+    var options = clFindAll(CL_DRAFT.panel, "ItemName", [], 0).map(function (name) { return { panel: name.GetParent(), key: clDraftKey(name.text), name: String(name.text) }; });
+    var fresh = CL_DRAFT.ticks++ % CL_CONFIG.draftEvery === 0;
+    if (fresh) {
+        var enemies = clReadEnemies();
+        CL_STATE.ups = clReadUpgrades();
+        CL_DRAFT.enemies = enemies;
+        CL_DRAFT.owned = clReadOwned(enemies);
+        CL_DRAFT.stats = clReadStats(enemies);
+    }
+    var sig = JSON.stringify([options.map(function (o) { return o.key; }), CL_DRAFT.enemies, CL_DRAFT.owned, CL_DRAFT.stats, CL_STATE.ups, CL_STATE.myItems]);
+    if (sig === CL_DRAFT.sig) return;
+    CL_DRAFT.sig = sig;
+    var rows = {}, lean = clMyLean();
+    clRank(CL_DRAFT.enemies || [], "strongest", CL_DRAFT.owned, CL_DRAFT.stats, CL_STATE.ups).forEach(function (r) { rows[r.item] = r; });
+    var scores = options.map(function (o) { return o.key ? clDraftScore(o.key, CL_DRAFT.enemies || [], rows, lean) : null; });
+    var top = scores.reduce(function (m, a) { return a && a.score > m ? a.score : m; }, 0);
+    options.forEach(function (o, i) {
+        var a = scores[i];
+        clDraftMark(o.panel, a, !!a && top > 0 && a.score === top && scores.filter(function (b) { return b && b.score === top; }).length === 1);
+    });
+    clMsg("draft: " + options.map(function (o, i) { var a = scores[i]; return (o.key || "unknown '" + o.name + "'") + (a ? " x" + a.hits.length + " " + a.score.toFixed(2) + (a.fit ? " fit" : "") : ""); }).join("; "));
+}
+
+function clSafeDraft() {
+    try {
+        clDraftUpdate();
+    } catch (e) {
+        CL_DRAFT.failed = true;   // the draft marks only: the shop part keeps running
+        clMsg("error: draft marks switched off: " + e + " " + (e && e.stack ? e.stack : ""));
+    }
+}
+
 function clSafeUpdate() {
     try {
         clUpdate();
@@ -1043,6 +1299,7 @@ function clSafeUpdate() {
 
 function clLoop() {
     clSafeUpdate();
+    clSafeDraft();
     clSafeProbe(CL_STATE.shopOpen ? CL_CONFIG.pollOpen : CL_CONFIG.pollClosed);
     if (CL_STATE.errors >= 5) { clMsg("stopped after repeated errors"); return; }   // never spam or break the HUD
     $.Schedule(CL_STATE.shopOpen ? CL_CONFIG.pollOpen : CL_CONFIG.pollClosed, clLoop);

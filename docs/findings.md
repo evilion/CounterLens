@@ -197,3 +197,26 @@ Valve zeigt dort **nur Gegner** und pro Held jede betroffene Fähigkeit als eige
 - ⚠ Ob die Werte für Gegner gefüllt sind und sich auch bei geschlossenem Scoreboard aktualisieren: Log-Zeilen `[CL] stats hero_x: …` prüfen. Ohne Werte zählt wie bisher nur, was die Items verraten.
 - Schwellen (10–40 % Resistenz, 30 % mehr Leben als der Teamschnitt) sind gesetzt, nicht gemessen.
 - ⚠ Zweiter Knopf (Alle/Offensiv/Defensiv): passt der Text neben sechs Helden-Symbole?
+
+## Fähigkeitsstufen und Street-Brawl-Draft (2026-12-23, Build 6950)
+
+Aus dem Test-Log (Street Brawl, `[CL] PROBE`):
+
+- Top-Bar-Karte → `#AbilityButton1`–`4` → `#Pip1`–`3`. Ein gekauftes Upgrade hat die Klasse `upgraded`, **auch bei Gegnern**. Zahl der `upgraded`-Pips = Upgrade-Stufe 0–3. Das Freischalten einer Fähigkeit ist kein Pip. `.abilityLevelCounter` ("+") bleibt versteckt und wird nicht gebraucht.
+- Nach dem Match springen alle Pips auf leer, die Heldenstufe bleibt stehen.
+- `abilities.vdata` → `m_vecAbilityUpgrades[n].m_vecPropertyUpgrades`: welches Upgrade eine Eigenschaft hinzufügt. Beispiel Lady Geist, Seelentausch: Upgrade 2 = `SilenceDuration +3`. Pip 2 = „Stufe 3“, wenn man das Freischalten mitzählt.
+- Pipeline: `gates` je Held und Bedrohung `[Fähigkeit, Upgrade, Anteil]`; `need` je Konter-Eintrag = Anteil, der auf ein Upgrade wartet. Gilt für jeden Eintrag, dessen Item eine Rolle hat, auch für Einträge nur aus den Guides (z. B. Reaktive Barriere gegen Lady Geist).
+- Mod: Fehlt ein Upgrade, zählt dieser Anteil zu 25 %. Bleibt weniger als die Hälfte, zählt der Gegner für das Item noch gar nicht. Ohne lesbare Pips wird nichts zurückgehalten.
+- ⚠ Im normalen Match noch nicht gesehen. Log-Zeilen `[CL] upgrades hero_x: 1,0,2,0` prüfen.
+- Draft (`citadel_item_draft_panel.xml`): `#DraftTitle` sichtbar = Draft offen. Die Optionen sind `CitadelItemDraftOption` mit `#ItemName` (Name in der Spielsprache), `#RareIndicator`, `#EnhancedIndicator`. `#CountLabel` „CHOICE 1 OF 4“, `#ReRollCount`. Beim Neu-Würfeln nutzt das Spiel dieselben Panels mit neuen Namen.
+- Die Klasse `gStreetBrawl` war am HUD-Root nie gesetzt. Erkennung daher am sichtbaren Draft. In Street Brawl gibt es keinen Shop: die Draft-Marken laufen unabhängig vom Shop-Teil.
+- Die 23 Brawl-Items: `m_eAbilityRequirements = ERequirementStreetBrawl`, `m_bDisabled = true`, Stufe 5. 13 davon haben eine Rolle in `categories.json`, aus der Beschreibung. Ancient Shield, Aerial Supremacy und Timeless Emblem haben noch keinen Beschreibungstext → keine Rolle.
+- ⚠ Brawl-Items erscheinen erst in Runde 4–5 und waren im ersten Test-Log nicht dabei. Unbekannte Namen loggt der Mod als `unknown '…'`.
+- ⚠ Selten/Verstärkt fließt nicht in die Bewertung ein: was es genau verändert, ist nicht bekannt.
+- ⚠ Eigene Ausrichtung (Waffe/Spirit) ohne genug Items: aus den Grundwerten des Helden plus 0,1 je Upgrade auf passenden Fähigkeiten. Geschätzt, nicht gemessen.
+
+## Wer weit vorne liegt (2026-12-23)
+
+- Top-Bar-Karte (`citadel_hud_top_bar_player.xml`): `Label.PlayerStat.kills` / `.deaths` / `.assists` (`{i:kills}`), `#SoulsValue` (`{s:gold}`, html).
+- „Größte Gefahr“: Jeder Gegner bekommt 0–1, je nachdem, wie weit er vor dem Rest seines Teams liegt: Kills minus Tode (+8 = voll) und Seelen (+60 % = voll). Ohne Seelenzahl zählen die Seelen seiner Items. Ein voll gefährlicher Gegner zählt bei starken Kontern wie 5 Gegner.
+- ⚠ Noch nicht im Spiel gesehen: ob die Labels auch bei geschlossenem Scoreboard gefüllt sind, und wie `SoulsValue` formatiert ist („24.1k“ oder „24,100“?). Log-Zeilen `[CL] ahead hero_x: …` prüfen.

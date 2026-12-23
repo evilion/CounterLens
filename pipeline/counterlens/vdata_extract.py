@@ -20,7 +20,7 @@ SLOTS = {"EItemSlotType_WeaponMod": "weapon", "EItemSlotType_Tech": "spirit", "E
 LANGS = ("english", "german")
 LANG_CODES = {"english": "en", "german": "de"}
 MAX_SHOP_TIER = 4  # tier 5 = price 9999 placeholder, not in the regular shop
-SCHEMA = 7  # raise when gamedata.json gets new fields, so cached files are rebuilt
+SCHEMA = 8  # raise when gamedata.json gets new fields, so cached files are rebuilt
 VDATA_FILES = ("scripts/abilities.vdata", "scripts/heroes.vdata", "scripts/generic_data.vdata")
 
 
@@ -158,19 +158,22 @@ def build_gamedata(
         words = _keywords([a["key"] for a in abil], langs.get("english", {}))
         for a in abil:
             a["keywords"] = words[a["key"]]
+        th = hero_threats(h, abilities, abil)
         heroes[key] = {
             "id": int(h.get("m_HeroID", 0)),
             "name": _names(key, langs),
             "icon": h.get("m_strIconImageSmall", ""),
             "abilities": abil,
-            "threats": {t: [x.value, x.abilities] for t, x in hero_threats(h, abilities, abil).items() if x.value},
+            "threats": {t: [x.value, x.abilities] for t, x in th.items() if x.value},
+            "gates": {t: x.gates for t, x in th.items() if x.value and x.gates},   # effects that need an ability upgrade
         }
 
     items: dict[str, Any] = {}
     for key, it in sorted(abilities.items()):
         if it.get("m_eAbilityType") != "EAbilityType_Item":
             continue
-        if truthy(it.get("m_bDisabled")) or truthy(it.get("m_bInDevelopment")):
+        brawl = it.get("m_eAbilityRequirements") == "ERequirementStreetBrawl"   # drafted in Street Brawl only
+        if (truthy(it.get("m_bDisabled")) and not brawl) or truthy(it.get("m_bInDevelopment")):
             continue
         tier = _tier(it.get("m_iItemTier"))
         slot = SLOTS.get(it.get("m_eItemSlotType", ""))
@@ -189,7 +192,8 @@ def build_gamedata(
             "icon": it.get("m_strShopIconLarge") or it.get("m_strAbilityImage", ""),
             "counters_movement": truthy(it.get("m_bTooltipShowEnemyMovementAbilities")),
             "counters_flying": truthy(it.get("m_bTooltipShowEnemyFlyingAbilities")),
-            "shop": tier <= MAX_SHOP_TIER,
+            "shop": tier <= MAX_SHOP_TIER and not brawl,
+            "brawl": brawl,
         }
 
     return {"build": build, "schema": SCHEMA, "heroes": heroes, "items": items}

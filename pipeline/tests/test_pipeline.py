@@ -44,6 +44,8 @@ def test_build_gamedata_filters():
         "upgrade_off": {"m_eAbilityType": "EAbilityType_Item", "m_iItemTier": "EModTier_1",
                         "m_eItemSlotType": "EItemSlotType_Tech", "m_bDisabled": 1},
         "upgrade_t5": {"m_eAbilityType": "EAbilityType_Item", "m_iItemTier": "EModTier_5", "m_eItemSlotType": "EItemSlotType_Armor"},
+        "upgrade_brawl": {"m_eAbilityType": "EAbilityType_Item", "m_iItemTier": "EModTier_5", "m_eItemSlotType": "EItemSlotType_Tech",
+                          "m_bDisabled": True, "m_eAbilityRequirements": "ERequirementStreetBrawl"},   # disabled, but drafted in Street Brawl
     }
     heroes = {
         "hero_base": {"m_mapBoundAbilities": {"ESlot_Ability_ZipLineBoost": "zip"}},
@@ -51,14 +53,15 @@ def test_build_gamedata_filters():
                    "m_mapBoundAbilities": {"ESlot_Signature_1": "a_dash", "ESlot_Signature_2": "a_shot", "ESlot_Ability_ZipLineBoost": "zip"}},
         "hero_dev": {"m_eHeroDevelopmentState": "EHeroDevState_DebugOnly"},
     }
-    langs = {"english": {"hero_x": "X", "upgrade_ok": "Ok", "upgrade_off": "Off", "upgrade_t5": "Five", "a_dash": "Dash"},
+    langs = {"english": {"hero_x": "X", "upgrade_ok": "Ok", "upgrade_off": "Off", "upgrade_t5": "Five", "upgrade_brawl": "Brawl", "a_dash": "Dash"},
              "german": {"upgrade_ok": "Gut"}}
     g = vdata_extract.build_gamedata(abilities, heroes, {"m_nItemPricePerTier": [0, 800, 1600, 3200, 6400, 9999]}, langs, 7)
     assert list(g["heroes"]) == ["hero_x"]
     ab = g["heroes"]["hero_x"]["abilities"]
     assert [a["key"] for a in ab] == ["a_dash", "a_shot"]          # zipline slot excluded
     assert ab[0]["movement"] and ab[0]["flying"] and ab[1]["movement"] and not ab[1]["flying"]
-    assert set(g["items"]) == {"upgrade_ok", "upgrade_t5"}
+    assert set(g["items"]) == {"upgrade_ok", "upgrade_t5", "upgrade_brawl"}
+    assert g["items"]["upgrade_brawl"]["brawl"] and not g["items"]["upgrade_brawl"]["shop"] and not g["items"]["upgrade_ok"]["brawl"]
     assert g["items"]["upgrade_ok"]["name"] == {"en": "Ok", "de": "Gut"}
     assert g["items"]["upgrade_ok"]["cost"] == 1600 and g["items"]["upgrade_ok"]["counters_movement"]
     assert g["items"]["upgrade_t5"]["shop"] is False

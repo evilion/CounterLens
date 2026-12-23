@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .rules import standing_out
+from .rules import need_for, pair_brawl, standing_out
 from .scoring import SOURCES, Counter
 
 NO_REASON = {"en": "Counter item", "de": "Konter-Item"}
@@ -20,9 +20,12 @@ SIZE_LIMIT = 200 * 1024
 
 def build_payload(
     gamedata: dict[str, Any], counters: dict[str, dict[str, Counter]], meta: dict[str, Any],
-    live: dict[str, Any] | None = None,
+    live: dict[str, Any] | None = None, categories: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     used_abilities: set[str] = set()
+    level = standing_out(gamedata)
+    names = {it["name"]["en"]: k for k, it in gamedata["items"].items()}
+    roles_of = {names[n]: r for n, r in (categories or {}).get("items", {}).items() if n in names}
     out_counters: dict[str, list[dict[str, Any]]] = {}
     for hero in sorted(counters):
         rows = [c for c in counters[hero].values() if c.w >= MIN_W]
@@ -38,6 +41,9 @@ def build_payload(
             if c.abilities:
                 entry["abilities"] = c.abilities
                 used_abilities.update(c.abilities)
+            need = need_list(need_for(gamedata["heroes"][hero], roles_of.get(c.item, []), level[hero]))
+            if need:   # until the enemy has the upgrade, the mod counts less of this entry
+                entry["need"] = need
             lst.append(entry)
         out_counters[hero] = lst
 
@@ -62,7 +68,13 @@ def build_payload(
         "build": gamedata["build"],
         "meta": meta,
         "heroIds": {str(h["id"]): k for k, h in sorted(gamedata["heroes"].items())},
-        "heroes": {k: {"name": h["name"], "icon": h["icon"], "about": about[k]} for k, h in sorted(gamedata["heroes"].items())},
+        "heroes": {k: {"name": h["name"], "icon": h["icon"], "about": about[k], "gates": h.get("gates", {}),
+                       "slots": slots_of(h)} for k, h in sorted(gamedata["heroes"].items())},
+        # Street Brawl draft only: never in the shop or the counter list
+        "brawl": {k: {"name": it["name"], "icon": it["icon"], "slot": it["slot"],
+                      "roles": (categories or {}).get("items", {}).get(it["name"]["en"], [])}
+                  for k, it in sorted(gamedata["items"].items()) if it.get("brawl")},
+        "brawlCounters": brawl_counters(gamedata, categories),
         "items": {
             k: {f: gamedata["items"][k][f] for f in ("name", "cost", "tier", "slot", "icon")}
             for k, it in sorted(gamedata["items"].items()) if it.get("shop", True)   # all: picks may add any item
@@ -71,6 +83,27 @@ def build_payload(
         "counters": out_counters,
         "live": live or {},
     }
+
+
+def need_list(need: dict[tuple[int, int], float]) -> list[list[float]]:
+    return [[slot, tier, round(v, 2)] for (slot, tier), v in sorted(need.items()) if v >= 0.1]
+
+
+def brawl_counters(gamedata: dict[str, Any], categories: dict[str, Any] | None) -> dict[str, list[dict[str, Any]]]:
+    """hero -> Street Brawl draft items that answer that hero, by the rules."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for r in pair_brawl(gamedata, categories) if categories else []:
+        e: dict[str, Any] = {"item": r.item, "w": r.score, "why": categories["labels"][r.role]}
+        if r.need and need_list(r.need):
+            e["need"] = need_list(r.need)
+        out.setdefault(r.hero, []).append(e)
+    return out
+
+
+def slots_of(hero: dict[str, Any]) -> dict[str, list[int]]:
+    """threat -> ability slots (1-4) behind it, for gun and spirit: which way the hero's upgrades lean."""
+    slot = {a["key"]: int(a["slot"][-1]) for a in hero.get("abilities", []) if a.get("slot", "")[-1:].isdigit()}
+    return {t: sorted({slot[k] for k in hero.get("threats", {}).get(t, [0, []])[1] if k in slot}) for t in ("gun", "spirit")}
 
 
 def render(payload: dict[str, Any], generated: str) -> str:
@@ -83,9 +116,9 @@ def render(payload: dict[str, Any], generated: str) -> str:
 
 
 def write(path: Path, gamedata: dict[str, Any], counters: dict[str, dict[str, Counter]], meta: dict[str, Any],
-          generated: str | None = None, live: dict[str, Any] | None = None) -> int:
+          generated: str | None = None, live: dict[str, Any] | None = None, categories: dict[str, Any] | None = None) -> int:
     generated = generated or datetime.now(timezone.utc).isoformat(timespec="seconds")
-    text = render(build_payload(gamedata, counters, meta, live), generated)
+    text = render(build_payload(gamedata, counters, meta, live, categories), generated)
     size = len(text.encode("utf-8"))
     if size > SIZE_LIMIT:
         raise ValueError(f"counterlens_data.js would be {size} bytes (> {SIZE_LIMIT})")

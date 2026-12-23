@@ -78,7 +78,7 @@ def run(
             "stats": (stats_data or {}).get("params"),
         }
     }
-    size = generate.write(out, gamedata, counters, meta, generated, live.payload(gamedata, categories))
+    size = generate.write(out, gamedata, counters, meta, generated, live.payload(gamedata, categories), categories)
     n = sum(1 for items in counters.values() for c in items.values() if c.w >= generate.MIN_W)
     bare = sorted(h["name"]["en"] for k, h in gamedata["heroes"].items()
                   if not any(c.w >= generate.MIN_W for c in counters.get(k, {}).values()))

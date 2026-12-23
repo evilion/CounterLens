@@ -116,3 +116,30 @@ def test_hero_description_names_what_stands_out():
     assert p["heroes"]["hero_a"]["about"] == [["heal", ["a_heal"]]]   # gun is the same for all: not distinctive
     assert p["heroes"]["hero_b"]["about"] == []
     assert p["abilities"]["a_heal"] == {"en": "Heal"}
+
+
+def test_an_effect_an_upgrade_adds_records_which_upgrade():
+    # Lady Geist's Soul Exchange, build 6950: no silence at first, the second upgrade adds it
+    ult = _ability({"SilenceDuration": "0", "HealAmount": "40"}, m_vecAbilityUpgrades=[
+        {"m_vecPropertyUpgrades": [{"m_strPropertyName": "AbilityCooldown", "m_strBonus": "-50"}]},
+        {"m_vecPropertyUpgrades": [{"m_strPropertyName": "SilenceDuration", "m_strBonus": "3"}]}])
+    t = _threats(ult, slot="ESlot_Signature_4")
+    assert t["cc"].value > 0 and t["cc"].gates == [[4, 2, t["cc"].value]]
+    assert t["heal"].value == 0.5 and t["heal"].gates == []   # there from the start
+    assert _threats(ult)["cc"].gates == []                    # no slot known: nothing to wait for
+
+
+def test_need_is_the_share_of_the_answer_that_waits_for_an_upgrade():
+    h = {"threats": {"cc": [0.4, ["a"]], "heal": [0.5, ["b"]]}, "gates": {"cc": [[4, 2, 0.4]]}}
+    assert rules._need(h, [(0.3, "cc_safety", "cc")]) == {(4, 2): 1.0}
+    assert rules._need(h, [(0.3, "x", "cc"), (0.3, "y", "heal")]) == {(4, 2): 0.5}
+    assert rules._need(h, [(0.3, "y", "heal")]) == {}
+
+
+def test_brawl_items_are_paired_by_the_same_rules_but_never_listed_in_the_shop():
+    g = {"heroes": {"hero_a": {"threats": {"heal": [1.0, ["a"]]}}, "hero_b": {"threats": {}}},
+         "items": {"upgrade_cut": {"name": {"en": "Cut"}, "cost": 9999, "shop": False, "brawl": True},
+                   "upgrade_shop": {"name": {"en": "Shop Cut"}, "cost": 1600, "shop": True}}}
+    cats = {"items": {"Cut": ["heal_cut"], "Shop Cut": ["heal_cut"]}, "labels": {}}
+    assert [(e.hero, e.item) for e in rules.pair_brawl(g, cats)] == [("hero_a", "upgrade_cut")]
+    assert [e.item for e in rules.pair(g, cats)] == ["upgrade_shop"]
