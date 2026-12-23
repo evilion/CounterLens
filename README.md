@@ -6,7 +6,7 @@ It adds a counter list under the shop's Quick Buy button, a Counters button next
 
 ## Install
 
-1. Download `counterlens-v….zip` from the [latest release](https://github.com/evilion/CounterLens/releases/latest).
+1. Download `counterlens-v….zip` from the [latest release](https://github.com/evilion/CounterLens/releases/latest), or get the mod on [GameBanana](https://gamebanana.com/mods/761729).
 2. Close Deadlock and add the zip as a local mod in [Deadlock Mod Manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager). Keep only one CounterLens version active.
 3. Start the game and open the shop during a match. The list is under Quick Buy.
 
