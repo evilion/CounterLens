@@ -22,6 +22,7 @@ class P {
     GetAttributeString(k, d) { return this.attr?.[k] ?? d; }
     FindChild(id) { return this.kids.find(k => k.id === id) || null; }
     RemoveAndDeleteChildren() { this.kids = []; }
+    MoveChildAfter(c, after) { this.kids = this.kids.filter(k => k !== c); this.kids.splice(this.kids.indexOf(after) + 1, 0, c); }
     DeleteAsync() { this.ok = false; this.parent.kids = this.parent.kids.filter(k => k !== this); }
     SetImage(s) { assert.match(s, /^s2r:\/\/panorama\/images\/.*_(psd|png)\.vtex$/); this.img = s; }
     SetPanelEvent(n, f) { this.ev[n] = f; }
@@ -182,6 +183,25 @@ test("the hovered card's icons grow to the size of the enlarged copy, and shrink
     new P("Panel", s.hud, "CitadelModHoverTooltip"); hover(null); ticks(s);
     hover(a); assert.equal(size(a), "1.25"); assert.equal(size(b), undefined);
     hover(b); assert.equal(size(a), "1.0"); assert.equal(size(b), "1.25"); hover(null); assert.equal(size(b), "1.0"); noErrors(s);
+});
+// citadel_tooltip_mod_details.xml, as far as the mod reads it: it lies on top of the shop and the card icons' tooltips.
+test("the reasons go into Valve's item description, under the popularity line", () => {
+    const s = setup({ friendly: [1], enemy: six }), [many, n4] = rowsBy(s, n => n >= 4), c = addCard(s, many, "canAffordMod"); ticks(s);
+    const outer = new P("Panel", s.hud, "TooltipMainColumn"), tip = new P("Panel", outer, "ModTooltipContainer");
+    new P("Label", new P("Panel", tip, "Header"), "ModName").text = many; new P("Panel", tip, "PopularityContainer"); new P("Panel", tip, "ComponentsAndBuild");
+    ticks(s, 8); noErrors(s);
+    const box = tip.FindChild("CounterlensReasons");
+    assert.ok(box && box.visible); assert.deepEqual(tip.kids.map(k => k.id), ["Header", "PopularityContainer", "CounterlensReasons", "ComponentsAndBuild"]);
+    assert.equal(box.kids[0].text, "CounterLens ×" + n4); assert.equal(box.kids[1].text.split("<br>").length, n4, "one line per enemy");
+    assert.ok(s.msgs.some(m => /item description found/.test(m)));
+    const before = s.events.length; c.mark().kids[1].kids[0].ev.onmouseover();
+    assert.equal(s.events.length, before, "no second tooltip under the description");
+    tip.FindChildTraverse("ModName").text = "Nothing Like It"; s.tick(); assert.equal(box.visible, false, "an item that counters nobody: hidden");
+    tip.FindChildTraverse("ModName").text = many; s.tick(); assert.ok(box.visible);
+    outer.visible = false; s.tick(); assert.equal(box.visible, false, "description closed");
+    outer.visible = true; tip.FindChild = () => { throw new Error("boom"); }; s.tick();
+    assert.equal(s.msgs.filter(m => /item description switched off/.test(m)).length, 1); ticks(s, 8);
+    assert.equal(s.msgs.filter(m => /item description switched off/.test(m)).length, 1, "once, and the rest keeps going"); noErrors.length;
 });
 // A shop with pages. `works`: which way of opening a page the fake game accepts.
 const pages = (s, open, works) => {

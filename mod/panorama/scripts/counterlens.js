@@ -940,7 +940,7 @@ function clCardHeroes(box, name, heroes, copy) {
         icon.hittest = true;
         icon.SetPanelEvent("onmouseover", function () {
             var row = CL_STATE.cards[name], text = row && clTooltip(row, h);   // looked up now: enemy items change the reasons
-            if (!text) return;
+            if (!text || clAlive(CL_STATE.details)) return;   // the item description shows the reasons, above this
             CL_STATE.cardTip = true;
             $.DispatchEvent("UIShowTextTooltip", icon, text);
         });
@@ -1088,6 +1088,43 @@ function clUpdate() {
     // Stays on while the Quick Buy list is open; the Counters button switches list and highlights off together.
     if (justOpened || CL_STATE.ticks % CL_CONFIG.highlightEvery === 0) clHighlight(shop, CL_STATE.open);
     clMarkCopy(CL_STATE.open);   // every time, so the marks don't blink when a card is hovered
+    clMarkDetails(CL_STATE.open);
+}
+
+// Valve's item description (citadel_tooltip_mod_details) lies on top of everything in the shop, so the reasons go
+// into it, under "Purchased ... in x% of matches". Found once the game has made it; any error switches only this off.
+function clMarkDetails(on) {
+    if (CL_STATE.detailsFailed) return;
+    try {
+        var tip = CL_STATE.details;
+        if (!clAlive(tip)) {
+            if (CL_STATE.ticks % CL_CONFIG.highlightEvery !== 0) return;
+            var top = CL_STATE.shop;
+            while (top.GetParent()) top = top.GetParent();
+            tip = top.FindChildTraverse("ModTooltipContainer");
+            if (!tip || !tip.FindChildTraverse("ModName")) return;
+            CL_STATE.details = tip;
+            clMsg("item description found");
+        }
+        var box = tip.FindChild("CounterlensReasons"), name = tip.FindChildTraverse("ModName");
+        var row = on && clShown(tip) && name ? CL_STATE.cards[clNormName(name.text)] : null;
+        if (!row) { if (box) box.visible = false; return; }
+        if (!box) {
+            box = clMake("Panel", tip, { width: "100%", flowChildren: "down", padding: "6px 14px 8px 14px", backgroundColor: "#171412cc" }, "CounterlensReasons");
+            var pop = tip.FindChild("PopularityContainer");
+            if (pop) tip.MoveChildAfter(box, pop);
+            clLabel(box, "", { fontSize: "15px", fontWeight: "bold", marginBottom: "2px" });
+            clLabel(box, "", { fontSize: "15px", color: "#e0d6c4", width: "100%" }).html = true;
+        }
+        var tier = CL_TIERS[Math.min(row.hits.length, CL_TIERS.length - 1)], text = clTooltip(row);
+        box.GetChild(0).text = "CounterLens ×" + row.hits.length;
+        box.GetChild(0).style.color = tier.color;
+        if (box.GetChild(1).text !== text) box.GetChild(1).text = text;
+        box.visible = true;
+    } catch (e) {
+        CL_STATE.detailsFailed = true;
+        clMsg("error: reasons in the item description switched off: " + e + " " + (e && e.stack ? e.stack : ""));
+    }
 }
 
 // TEST BUILD ONLY: what the HUD shows about ability levels and the Street Brawl draft. Logs only changes; any error

@@ -231,3 +231,9 @@ Aus dem Test-Log (Street Brawl, `[CL] PROBE`):
 - Die Option hat `overflow: noclip`: die Marke steht jetzt über dem Kreis (−84 px). ⚠ Beim mittleren, oberen Item noch nicht gesehen, ob sie dort mit dem Titel kollidiert.
 - Der Ring des Besten war bei ×1 grau (#8d867c, 3 px) und neben Valves grauem Ring unsichtbar → eigener Goldring, 5 px mit Schein.
 - „Passt zu deinem Build“ nur noch, wenn nicht alle angebotenen Items passen.
+
+## Gründe in Valves Item-Beschreibung (2026-12-24, Build 6953)
+
+- Auf 2560×1440 lag Valves Item-Beschreibung (`citadel_tooltip_mod_details`) über dem Text-Tooltip unserer Karten-Symbole. Die Gründe stehen jetzt als `#CounterlensReasons` in `#ModTooltipContainer`, direkt nach `#PopularityContainer`; das Item kommt aus `#ModName`.
+- ⚠ Ingame nicht gesehen: ob das Panel vom HUD-Wurzelpanel aus zu finden ist (die Hover-Kopie war es), ob es pro Hover neu gebaut wird und ob `#ModTooltipContainer` nach unten mitwächst. Log: `item description found`.
+- Der blaue Balken „Default against …“ unten ist Valves eigener: Autor-Zeile des Hero-Builds.
