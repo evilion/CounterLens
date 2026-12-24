@@ -311,7 +311,119 @@
   ],
   "Shrink Ray": [
    "escape"
+  ],
+  "Icicle Rounds": [
+   "slow"
+  ],
+  "Snowblind": [
+   "slow"
+  ],
+  "Snow Shovel": [
+   "slow"
+  ],
+  "New Year's Countdown": [
+   "health_scaling",
+   "slow"
+  ],
+  "Scrooge's Ledger": [
+   "bullet_shred"
+  ],
+  "Deep Freeze Rounds": [
+   "stun",
+   "slow"
+  ],
+  "Popgun": [
+   "escape"
+  ],
+  "Candy Cane Hook": [
+   "move_lock",
+   "escape"
+  ],
+  "Yule Log": [
+   "slow_safety"
+  ],
+  "Spiked Eggnog": [
+   "bullet_safety",
+   "spirit_safety"
+  ],
+  "Return To Sender": [
+   "bullet_safety"
+  ],
+  "Warm Mittens": [
+   "rescue",
+   "debuff_removal"
+  ],
+  "Static Sweater": [
+   "disarm",
+   "bullet_safety"
+  ],
+  "Christmas Miracle": [
+   "burst_safety"
+  ],
+  "Ghost of Christmas Past": [
+   "debuff_removal",
+   "escape"
+  ],
+  "Ugly Sweater": [
+   "bullet_safety"
+  ],
+  "Dash Away All": [
+   "escape"
+  ],
+  "Santa's Suit": [
+   "spirit_safety",
+   "burst_safety"
+  ],
+  "Gingerbread Man": [
+   "escape"
+  ],
+  "Jolly Old Elf": [
+   "rescue"
+  ],
+  "Santa's Sleigh": [
+   "escape",
+   "rescue"
+  ],
+  "Icicle Drop": [
+   "move_lock",
+   "slow"
+  ],
+  "Jack-in-the-Box": [
+   "spirit_shred"
+  ],
+  "Gift Exchange": [
+   "rescue",
+   "escape"
+  ],
+  "Christmas Snare": [
+   "move_lock"
+  ],
+  "Ghost of Christmas Yet To Come": [
+   "heal_cut",
+   "bullet_shred"
+  ],
+  "Rolling Snowball": [
+   "slow"
+  ],
+  "North Wind": [
+   "bullet_safety"
+  ],
+  "Lump of Coal": [
+   "bullet_shred"
+  ],
+  "Wish You Were Here": [
+   "slow",
+   "fire_rate_cut"
+  ],
+  "Krampusnacht": [
+   "bullet_shred",
+   "spirit_shred",
+   "heal_cut"
+  ],
+  "Shake The Globe": [
+   "slow"
   ]
  },
- "_comment_brawl": "Street Brawl draft items (last 13 entries) from their descriptions, build 6950. Ancient Shield, Aerial Supremacy and Timeless Emblem have no description yet: no role."
+ "_comment_brawl": "Street Brawl draft items (last 13 entries) from their descriptions, build 6950. Ancient Shield, Aerial Supremacy and Timeless Emblem have no description yet: no role.",
+ "_comment_winter": "Winter event items (last 32 entries) from their English descriptions, build 6950: only effects that answer an enemy. The other winter items (souls, buffs for oneself, team tricks, Christmas Truce for everyone) get no role. Gone when the event ends."
 }

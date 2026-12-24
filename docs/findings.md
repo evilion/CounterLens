@@ -220,3 +220,14 @@ Aus dem Test-Log (Street Brawl, `[CL] PROBE`):
 - Top-Bar-Karte (`citadel_hud_top_bar_player.xml`): `Label.PlayerStat.kills` / `.deaths` / `.assists` (`{i:kills}`), `#SoulsValue` (`{s:gold}`, html).
 - „Größte Gefahr“: Jeder Gegner bekommt 0–1, je nachdem, wie weit er vor dem Rest seines Teams liegt: Kills minus Tode (+8 = voll) und Seelen (+60 % = voll). Ohne Seelenzahl zählen die Seelen seiner Items. Ein voll gefährlicher Gegner zählt bei starken Kontern wie 5 Gegner.
 - ⚠ Noch nicht im Spiel gesehen: ob die Labels auch bei geschlossenem Scoreboard gefüllt sind, und wie `SoulsValue` formatiert ist („24.1k“ oder „24,100“?). Log-Zeilen `[CL] ahead hero_x: …` prüfen.
+
+## Winter-Event-Items und Draft-Anzeige (2026-12-24, Build 6950)
+
+- Die 67 Winter-Items (Broker, Street-Brawl-Draft) tragen `m_eChristmasBrokerTier`; ihre Namen stehen nur in `resource/localization/citadel_christmas_items/`. Sie haben normale Stufen 1–4, sind aber nie im Shop → `brawl: true`, `shop: false`.
+- Was Winter-Items ausgeben (`upgrade_white_elephant_gift`, `upgrade_six_geese_a_laying_hatched`) hat ein `seasonal/`-Bild, aber kein `m_eChristmasBrokerTier` → wird übersprungen.
+- ⚠ Rollen für 32 Winter-Items aus den englischen Beschreibungen (`_comment_winter` in categories.json), ingame nicht geprüft. Furcht (Krampusnacht) zählt nicht als Betäubung.
+- ⚠ Endet das Event, fehlen Datei und Items vermutlich; die Rollen laufen dann ins Leere (kein Fehler).
+- Der Broker-Bildschirm nutzt dieselben Option-Panels wie der Draft, ohne sichtbaren `#DraftTitle` → Marken werden beim Schließen des Drafts versteckt (ingame gesehen: alte Marken blieben stehen).
+- Die Option hat `overflow: noclip`: die Marke steht jetzt über dem Kreis (−84 px). ⚠ Beim mittleren, oberen Item noch nicht gesehen, ob sie dort mit dem Titel kollidiert.
+- Der Ring des Besten war bei ×1 grau (#8d867c, 3 px) und neben Valves grauem Ring unsichtbar → eigener Goldring, 5 px mit Schein.
+- „Passt zu deinem Build“ nur noch, wenn nicht alle angebotenen Items passen.

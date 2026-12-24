@@ -42,6 +42,8 @@ var CL_CONFIG = {
 var CL_LIVE_COLOR = "#ffd27a";   // reason text of rows raised by items the enemies own
 
 // Index = number of countered enemies (4 = 4 or more).
+var CL_BEST = { color: "#ffd24a", glow: "#ffd24aaa 0px 0px 12px 2px" };   // ring of the best draft pick
+
 var CL_TIERS = [
     null,
     { color: "#8d867c", glow: null },
@@ -1155,7 +1157,7 @@ function clSafeProbe(dt) {
 
 // ---- Street Brawl: no shop and no list. The draft offers three items; each gets a mark: how many enemies it answers and
 // why, or that it fits the own build. The best of the three gets a ring. Read only: the mark never takes the mouse.
-var CL_DRAFT = { title: null, panel: null, look: 0, sig: "", ticks: 0, names: null, failed: false };
+var CL_DRAFT = { title: null, panel: null, look: 0, sig: "", ticks: 0, names: null, failed: false, marks: [] };
 
 function clFindAll(p, id, out, depth) {
     if (!p || depth > 14) return out;
@@ -1218,9 +1220,12 @@ function clDraftMark(option, a, best) {
     if (!mark && !shown) return;
     if (!mark) {
         mark = clMake("Panel", option, { width: "100%", height: "100%", zIndex: "20" }, "CounterlensDraftMark");
+        CL_DRAFT.marks.push(mark);
         clMake("Panel", mark, { width: "100%", height: "100%", borderRadius: "50%" });   // ring of the best pick
-        var pill = clMake("Panel", mark, {
-            horizontalAlign: "center", verticalAlign: "top", marginTop: "18px", maxWidth: "380px", flowChildren: "down",
+        // above the circle (the option draws outside its box: overflow noclip), clear of Valve's BONUS and RARE badges
+        var above = clMake("Panel", mark, { width: "100%", height: "80px", marginTop: "-84px" });
+        var pill = clMake("Panel", above, {
+            horizontalAlign: "center", verticalAlign: "bottom", maxWidth: "380px", flowChildren: "down",
             padding: "3px 10px", backgroundColor: "#171412e6", borderRadius: "6px"
         });
         var line = clMake("Panel", pill, { horizontalAlign: "center", flowChildren: "right" });
@@ -1231,9 +1236,9 @@ function clDraftMark(option, a, best) {
     mark.visible = shown;
     if (!shown) return;
     var tier = CL_TIERS[Math.max(1, Math.min(a.hits.length, CL_TIERS.length - 1))], lang = clLang();
-    var ring = mark.GetChild(0), pill = mark.GetChild(1), line = pill.GetChild(0), label = line.GetChild(0), icons = line.GetChild(1), sub = pill.GetChild(1);
-    ring.style.border = best ? "3px solid " + tier.color : "0px solid " + tier.color;
-    ring.style.boxShadow = best && tier.glow ? "hollow " + tier.glow : null;
+    var ring = mark.GetChild(0), pill = mark.GetChild(1).GetChild(0), line = pill.GetChild(0), label = line.GetChild(0), icons = line.GetChild(1), sub = pill.GetChild(1);
+    ring.style.border = best ? "5px solid " + CL_BEST.color : "0px solid " + CL_BEST.color;   // own colour: Valve's rings are grey
+    ring.style.boxShadow = best ? "hollow " + CL_BEST.glow : null;
     label.text = (best ? "★ " : "") + (a.hits.length ? "×" + a.hits.length + " " + clPlain(a.why ? a.why[lang] || a.why.en : "") : t.draftFit + " " + t.build[clMyLean()]);
     label.style.color = a.hits.length ? tier.color : "#e0d6c4";
     icons.RemoveAndDeleteChildren();
@@ -1253,7 +1258,11 @@ function clDraftUpdate() {
         for (CL_DRAFT.panel = CL_DRAFT.title; CL_DRAFT.panel && CL_DRAFT.panel.paneltype !== "CitadelItemDraftPanel"; ) CL_DRAFT.panel = CL_DRAFT.panel.GetParent();
         if (!CL_DRAFT.panel) { CL_DRAFT.title = null; return; }
     }
-    if (!clShown(CL_DRAFT.title)) { CL_DRAFT.sig = ""; return; }
+    if (!clShown(CL_DRAFT.title)) {   // draft closed: other screens (the Broker) reuse these panels, so no mark may stay
+        if (CL_DRAFT.sig) CL_DRAFT.marks.forEach(function (m) { if (clAlive(m)) m.visible = false; });
+        CL_DRAFT.sig = "";
+        return;
+    }
     var options = clFindAll(CL_DRAFT.panel, "ItemName", [], 0).map(function (name) { return { panel: name.GetParent(), key: clDraftKey(name.text), name: String(name.text) }; });
     var fresh = CL_DRAFT.ticks++ % CL_CONFIG.draftEvery === 0;
     if (fresh) {
@@ -1269,6 +1278,7 @@ function clDraftUpdate() {
     var rows = {}, lean = clMyLean();
     clRank(CL_DRAFT.enemies || [], "strongest", CL_DRAFT.owned, CL_DRAFT.stats, CL_STATE.ups).forEach(function (r) { rows[r.item] = r; });
     var scores = options.map(function (o) { return o.key ? clDraftScore(o.key, CL_DRAFT.enemies || [], rows, lean) : null; });
+    if (scores.every(function (a) { return a && a.fit; })) scores.forEach(function (a) { a.fit = false; a.score -= CL_CONFIG.draftFit; });   // all fit: says nothing
     var top = scores.reduce(function (m, a) { return a && a.score > m ? a.score : m; }, 0);
     options.forEach(function (o, i) {
         var a = scores[i];

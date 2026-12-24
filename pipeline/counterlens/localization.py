@@ -35,4 +35,5 @@ def load_language(loc_dir: Path, language: str, sets: tuple[str, ...]) -> dict[s
     return tokens
 
 
-SETS = ("citadel_gc_hero_names", "citadel_gc_mod_names", "citadel_heroes", "citadel_mods", "citadel_main", "citadel_gc")
+SETS = ("citadel_gc_hero_names", "citadel_gc_mod_names", "citadel_heroes", "citadel_mods", "citadel_main", "citadel_gc",
+        "citadel_christmas_items")   # winter event items (Broker / Street Brawl draft); gone when the event ends

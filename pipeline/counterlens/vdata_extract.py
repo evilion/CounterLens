@@ -20,7 +20,7 @@ SLOTS = {"EItemSlotType_WeaponMod": "weapon", "EItemSlotType_Tech": "spirit", "E
 LANGS = ("english", "german")
 LANG_CODES = {"english": "en", "german": "de"}
 MAX_SHOP_TIER = 4  # tier 5 = price 9999 placeholder, not in the regular shop
-SCHEMA = 8  # raise when gamedata.json gets new fields, so cached files are rebuilt
+SCHEMA = 10  # raise when gamedata.json gets new fields, so cached files are rebuilt
 VDATA_FILES = ("scripts/abilities.vdata", "scripts/heroes.vdata", "scripts/generic_data.vdata")
 
 
@@ -172,7 +172,10 @@ def build_gamedata(
     for key, it in sorted(abilities.items()):
         if it.get("m_eAbilityType") != "EAbilityType_Item":
             continue
-        brawl = it.get("m_eAbilityRequirements") == "ERequirementStreetBrawl"   # drafted in Street Brawl only
+        winter = "m_eChristmasBrokerTier" in it   # winter event: from the Broker and the Street Brawl draft, never the shop
+        brawl = it.get("m_eAbilityRequirements") == "ERequirementStreetBrawl" or winter   # drafted, not bought
+        if not winter and "/seasonal/" in (it.get("m_strAbilityImage") or ""):
+            continue   # what a winter item hands out (White Elephant's gift, hatched geese): never picked, never bought
         if (truthy(it.get("m_bDisabled")) and not brawl) or truthy(it.get("m_bInDevelopment")):
             continue
         tier = _tier(it.get("m_iItemTier"))

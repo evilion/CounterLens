@@ -513,7 +513,9 @@ test("Street Brawl draft: marks on the offered items, a ring on the best, no sho
     assert.ok(d.mark(2).visible, "a draft-only item, paired by the same rules");
     assert.match(d.mark(2).texts()[0], /×\d+ /);
     const rings = [0, 2].map(i => d.mark(i).GetChild(0).style.border);
-    assert.equal(rings.filter(b => /^3px/.test(b)).length, 1, "exactly one best pick");
+    assert.equal(rings.filter(b => /^5px solid #ffd24a/.test(b)).length, 1, "exactly one best pick, in its own colour");
+    const pillOf = i => d.mark(i).GetChild(1);
+    assert.ok(parseInt(pillOf(0).style.marginTop) < 0 && pillOf(0).GetChild(0).style.verticalAlign === "bottom", "the label sits above the circle");
     assert.equal(d.mark(0).hittest || d.mark(0).kids.some(k => k.hittest), false, "the mark never takes the mouse: clicks pick the item");
     assert.equal(d.options[0].kids.length, 3, "Valve's own panels stay as they are");
     const before = s.msgs.filter(m => /draft:/.test(m)).length;
@@ -521,6 +523,9 @@ test("Street Brawl draft: marks on the offered items, a ring on the best, no sho
     d.names(["Extended Magazine", "Healbane", "Mystical Piano"]); ticks(s, 2);   // reroll: the game reuses the panels
     assert.match(s.msgs.at(-1), /draft: upgrade_clip_size .*; upgrade_healbane .*; upgrade_mystical_piano/);
     d.title.visible = false; ticks(s, 12); noErrors(s);
+    assert.ok([0, 2].every(i => !d.mark(i).visible), "draft closed: the Broker reuses these panels, no mark stays");
+    d.title.visible = true; ticks(s, 12);
+    assert.ok(d.mark(1).visible, "and they come back with the next draft (Healbane, after the reroll)");
 });
 test("Street Brawl draft: an item for the own build says so", () => {
     const base = setup({ friendly: [1], enemy: [1] }).ctx;
@@ -528,9 +533,16 @@ test("Street Brawl draft: an item for the own build says so", () => {
     assert.ok(gunHero, "some hero leans to the gun by its base values");
     const s = setup({ friendly: [all[gunHero]], enemy: [all.hero_lash] });
     const free = Object.keys(s.ctx.CL_DATA.items).find(k => s.ctx.CL_DATA.items[k].slot === "weapon" && !s.ctx.CL_DATA.counters.hero_lash.some(c => c.item === k));
-    const d = addDraft(s.hud, [s.ctx.CL_DATA.items[free].name.en]);
+    const items = s.ctx.CL_DATA.items, off = k => !s.ctx.CL_DATA.counters.hero_lash.some(c => c.item === k);
+    const other = Object.keys(items).find(k => items[k].slot === "spirit" && off(k));
+    const d = addDraft(s.hud, [items[free].name.en, items[other].name.en]);
     ticks(s, 12); noErrors(s);
     assert.ok(d.mark(0).visible); assert.equal(d.mark(0).texts()[0], "★ Fits your gun build");
+    assert.equal(d.mark(1), null, "a spirit item doesn't");
+    const gun2 = Object.keys(items).find(k => k !== free && items[k].slot === "weapon" && off(k));
+    d.names([items[free].name.en, items[gun2].name.en]); ticks(s, 12); noErrors(s);
+    assert.ok(!d.mark(0).visible, "all offered items fit: the label says nothing, so it isn't shown");
+    assert.ok(!s.msgs.at(-1).includes("fit"), s.msgs.at(-1));
 });
 test("draft marks: an error switches only them off", () => {
     const s = setup({ friendly: [all.hero_ratking], enemy: six }), d = addDraft(s.hud, ["Healbane"]);
